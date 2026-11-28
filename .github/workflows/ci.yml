@@ -1,0 +1,83 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    name: TypeCheck, Seed & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Repo hygiene & team guardrail check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. Block accidentally tracked secrets, local DBs, or raw 3D models
+          BAD_FILES=$(git ls-files | grep -E '(^\.env$|^\.env\.local$|^\.env\..*\.local$|\.db$|\.sqlite|^raw_models/)' || true)
+          if [ -n "$BAD_FILES" ]; then
+            echo "::error::检测到敏感配置、本地数据库或 raw_models 原始文件被 Git 追踪："
+            echo "$BAD_FILES"
+            exit 1
+          fi
+
+          # 2. Validate KanShan GIF slot naming & size (<= 8MB)
+          if [ -d "public/assets/kanshan" ]; then
+            ALLOWED_GIFS="greeting.gif idle.gif sleepy.gif confused.gif typing.gif dribbling.gif"
+            while IFS= read -r -d '' gif; do
+              fname=$(basename "$gif")
+              if [[ ! " $ALLOWED_GIFS " =~ " $fname " ]]; then
+                echo "::error::非法的看山 GIF 命名: $fname。仅允许: $ALLOWED_GIFS"
+                exit 1
+              fi
+              size_bytes=$(wc -c < "$gif")
+              if [ "$size_bytes" -gt 8388608 ]; then
+                echo "::error::$fname 体积过大 (${size_bytes} bytes > 8MB)，请压缩后再提交。"
+                exit 1
+              fi
+            done < <(find public/assets/kanshan -maxdepth 1 -type f -name '*.gif' -print0)
+          fi
+
+          # 3. PR conflict reminder if src/app/page.tsx was modified
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+            if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -q '^src/app/page\.tsx$'; then
+              {
+                echo "### ⚠️ 团队协作提醒：检测到 \`src/app/page.tsx\` 变更"
+                echo "请确认该改动已与团队成员对齐，避免 \`feat/reading-ui\`、\`feat/zhihu-api\`、\`feat/kanshan-3d\` 合并冲突。"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Verify SQLite seed script
+        run: npx tsx scripts/seed_articles.ts --reset
+
+      - name: Production build check
+        run: npm run build

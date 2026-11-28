@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
+fi
+
+ALLOWED_GIFS="greeting.gif idle.gif sleepy.gif confused.gif typing.gif dribbling.gif"
+
+while IFS= read -r file; do
+  [ -z "$file" ] && continue
+
+  # 1. Block .env / local DB / raw_models
+  if [[ "$file" =~ ^\.env$ || "$file" =~ ^\.env\.local$ || "$file" =~ ^\.env\..*\.local$ || "$file" =~ \.(db|sqlite|sqlite3)(-wal|-shm)?$ || "$file" =~ ^raw_models/ ]]; then
+    echo "[pre-commit] 禁止提交敏感配置、本地数据库或 raw_models 原始文件: $file"
+    exit 1
+  fi
+
+  # 2. Validate KanShan GIF naming & size
+  if [[ "$file" =~ ^public/assets/kanshan/[^/]+\.gif$ ]]; then
+    fname=$(basename "$file")
+    if [[ ! " $ALLOWED_GIFS " =~ " $fname " ]]; then
+      echo "[pre-commit] 非法的看山 GIF 文件名: $fname。仅允许: $ALLOWED_GIFS"
+      exit 1
+    fi
+  fi
+
+  # 3. Block single files larger than 10MB
+  if [ -f "$file" ]; then
+    size_bytes=$(wc -c < "$file")
+    if [ "$size_bytes" -gt 10485760 ]; then
+      echo "[pre-commit] 文件 $file 超过 10MB (${size_bytes} bytes)，请压缩或放入 raw_models/ 后再提交。"
+      exit 1
+    fi
+  fi
+done <<< "$STAGED_FILES"

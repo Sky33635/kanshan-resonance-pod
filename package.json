@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "seed": "tsx scripts/seed_articles.ts"
+    "seed": "tsx scripts/seed_articles.ts",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

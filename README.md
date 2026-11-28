@@ -121,3 +121,28 @@ npm run dev
    ```bash
    pm2 start npm --name "kanshan-pod" -- start
    ```
+
+---
+
+## 六、全自动 CI/CD 与阿里云 Ubuntu 一键上线清单
+
+本项目已内置 **GitHub Actions CI/CD**（[ci.yml](.github/workflows/ci.yml) + [deploy.yml](.github/workflows/deploy.yml)）与 **本地 Git Hook 防呆检查**（`.githooks/pre-commit`）：
+- 每次向 `feat/*` 推送或向 `main` 提 PR：自动执行类型检查、数据库预热验证与 `npm run build`。
+- 每次合入 `main`：自动通过 SSH + `rsync` 同步代码到阿里云 Ubuntu 服务器、平滑重启 PM2 并执行接口健康检查（保留服务器上的 `.env.local` 与 `data/kanshan.db` 不被覆盖）。
+
+### 首次接入仅需 3 步：
+1. **推送代码与 3 条开发分支到 GitHub**：
+   ```bash
+   git remote add origin <你的GitHub仓库URL>
+   git push -u origin --all
+   ```
+2. **在阿里云 Ubuntu 服务器执行一次初始化脚本**（自动装好 Node 22、PM2、Nginx 80 端口反代并生成部署密钥）：
+   ```bash
+   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/<你的用户名>/<仓库名>/main/scripts/server_init.sh)"
+   ```
+   > 若尚未公开仓库，也可先 `scp scripts/server_init.sh root@<服务器IP>:/tmp/` 后执行 `sudo bash /tmp/server_init.sh`。同时记得在**阿里云 ECS 安全组**放行入方向 **TCP 80** 端口。
+3. **在 GitHub 仓库配置 3 个 Secrets**（`Settings → Secrets and variables → Actions → New repository secret`）：
+   - `SERVER_HOST`：阿里云公网 IP
+   - `SERVER_USER`：`root`
+   - `SERVER_SSH_KEY`：`server_init.sh` 最后打印出的私钥完整内容
+
