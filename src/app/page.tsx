@@ -44,6 +44,7 @@ export default function HomePage() {
   const [paragraphs, setParagraphs] = useState<ParagraphRecord[]>([]);
   const [activeParagraph, setActiveParagraph] = useState<ParagraphRecord | null>(null);
   const [userSignals, setUserSignals] = useState<Record<string, SignalType[]>>({});
+  const [paragraphSummary, setParagraphSummary] = useState<string | null>(null);
   const [capsules, setCapsules] = useState<TimeCapsuleRecord[]>([]);
   const [viewpoint, setViewpoint] = useState<ResolvedViewpointResponse | null>(null);
   const [isQuerying, setIsQuerying] = useState(false);
@@ -104,37 +105,48 @@ export default function HomePage() {
     }
   }, []);
 
+  const enterSleepyMode = useCallback(() => {
+    clearFsmTimer();
+    clearSleepyWakeTimer();
+    if (sleepyTimerRef.current) {
+      clearTimeout(sleepyTimerRef.current);
+      sleepyTimerRef.current = null;
+    }
+    const durationMs = getRandomSleepyDurationMs();
+    kanshanStateRef.current = 'SLEEPY';
+    setKanshanState('SLEEPY');
+    setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+    sleepyWakeTimerRef.current = setTimeout(() => {
+      if (kanshanStateRef.current === 'SLEEPY') {
+        kanshanStateRef.current = 'IDLE';
+        setKanshanState('IDLE');
+        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+        if (sleepyTimerRef.current) clearTimeout(sleepyTimerRef.current);
+        sleepyTimerRef.current = setTimeout(() => {
+          if (kanshanStateRef.current === 'IDLE') {
+            enterSleepyMode();
+          }
+        }, FSM_TIMINGS.SLEEPY_IDLE_MS);
+      }
+    }, durationMs);
+  }, [clearFsmTimer, clearSleepyWakeTimer]);
+
   const resetSleepyTimer = useCallback(() => {
+    if (kanshanStateRef.current === 'SLEEPY') return;
     if (sleepyTimerRef.current) {
       clearTimeout(sleepyTimerRef.current);
     }
     sleepyTimerRef.current = setTimeout(() => {
       if (kanshanStateRef.current === 'IDLE') {
-        clearSleepyWakeTimer();
-        setKanshanState('SLEEPY');
-        setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+        enterSleepyMode();
       }
     }, FSM_TIMINGS.SLEEPY_IDLE_MS);
-  }, [clearSleepyWakeTimer]);
-
-  const enterSleepyMode = useCallback(() => {
-    clearFsmTimer();
-    clearSleepyWakeTimer();
-    const durationMs = getRandomSleepyDurationMs();
-    setKanshanState('SLEEPY');
-    setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
-    sleepyWakeTimerRef.current = setTimeout(() => {
-      if (kanshanStateRef.current === 'SLEEPY') {
-        setKanshanState('IDLE');
-        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
-        resetSleepyTimer();
-      }
-    }, durationMs);
-  }, [clearFsmTimer, clearSleepyWakeTimer, resetSleepyTimer]);
+  }, [enterSleepyMode]);
 
   const wakeFromSleepy = useCallback(() => {
     clearSleepyWakeTimer();
     if (kanshanStateRef.current === 'SLEEPY') {
+      kanshanStateRef.current = 'IDLE';
       setKanshanState('IDLE');
       setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
     }
@@ -196,6 +208,7 @@ export default function HomePage() {
       setCurrentArticle(data.article);
       setParagraphs(data.paragraphs);
       setActiveParagraph(null);
+      setParagraphSummary(null);
       setCapsules([]);
       setViewpoint(null);
       triggerGreeting(data.article.active_readers_count);
@@ -259,8 +272,10 @@ export default function HomePage() {
 
       clearFsmTimer();
       clearSleepyWakeTimer();
+      kanshanStateRef.current = 'CONFUSED';
       resetSleepyTimer();
       setActiveParagraph(paragraph);
+      setParagraphSummary(null);
       setIsQuerying(true);
 
       // State 3: CONFUSED (0.8s) -> TYPING -> IDLE
@@ -286,12 +301,14 @@ export default function HomePage() {
         if (!r.ok) throw new Error('QUERY_FAILED');
         return (await r.json()) as {
           paragraph: ParagraphRecord;
+          paragraphSummary?: string;
           capsules: TimeCapsuleRecord[];
           viewpoint: ResolvedViewpointResponse;
         };
       });
 
       fsmTimerRef.current = setTimeout(async () => {
+        kanshanStateRef.current = 'TYPING';
         setKanshanState('TYPING');
         setBubbleText(KANSHAN_ASSETS.TYPING.defaultBubble);
         try {
@@ -300,11 +317,14 @@ export default function HomePage() {
             prev.map((p) => (p.id === result.paragraph.id ? result.paragraph : p))
           );
           setActiveParagraph(result.paragraph);
+          setParagraphSummary(result.paragraphSummary ?? null);
           setCapsules(result.capsules);
           setViewpoint(result.viewpoint);
+          kanshanStateRef.current = 'IDLE';
           setKanshanState('IDLE');
           setBubbleText(getResonanceResultBubble(result.capsules.length));
         } catch {
+          kanshanStateRef.current = 'IDLE';
           setKanshanState('IDLE');
           setBubbleText('信号打捞遇到了一点小波动，再点一次试试看～');
         } finally {
@@ -534,6 +554,7 @@ export default function HomePage() {
             kanshanState={kanshanState}
             bubbleText={bubbleText}
             activeParagraph={activeParagraph}
+            paragraphSummary={paragraphSummary}
             articleSourceUrl={currentArticle?.source_url}
             capsules={capsules}
             viewpoint={viewpoint}

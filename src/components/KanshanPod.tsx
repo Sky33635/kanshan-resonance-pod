@@ -23,6 +23,7 @@ interface KanshanPodProps {
   kanshanState: KanshanState;
   bubbleText: string;
   activeParagraph: ParagraphRecord | null;
+  paragraphSummary?: string | null;
   articleSourceUrl?: string;
   capsules: TimeCapsuleRecord[];
   viewpoint: ResolvedViewpointResponse | null;
@@ -36,21 +37,37 @@ interface KanshanPodProps {
 
 const SIGNAL_META: Record<
   SignalType,
-  { label: string; badgeClass: string; Icon: React.ComponentType<{ className?: string }> }
+  {
+    label: string;
+    badgeClass: string;
+    composerActiveClass: string;
+    composerIdleClass: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }
 > = {
   resonance: {
     label: '共鸣',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    composerActiveClass: 'border-rose-300 bg-rose-50 text-rose-700 ring-1 ring-rose-300',
+    composerIdleClass:
+      'border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600',
     Icon: Flame,
   },
   confused: {
     label: '疑惑',
     badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    composerActiveClass: 'border-amber-300 bg-amber-50 text-amber-800 ring-1 ring-amber-300',
+    composerIdleClass:
+      'border-slate-200 bg-white text-slate-500 hover:border-amber-200 hover:bg-amber-50/50 hover:text-amber-700',
     Icon: HelpCircle,
   },
   debate: {
     label: '杠一下',
     badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    composerActiveClass:
+      'border-indigo-300 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300',
+    composerIdleClass:
+      'border-slate-200 bg-white text-slate-500 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700',
     Icon: MessageSquareWarning,
   },
 };
@@ -72,6 +89,7 @@ export default function KanshanPod({
   kanshanState,
   bubbleText,
   activeParagraph,
+  paragraphSummary,
   articleSourceUrl,
   capsules,
   viewpoint,
@@ -187,14 +205,16 @@ export default function KanshanPod({
           </div>
         ) : (
           <>
-            {/* Active Paragraph Excerpt */}
+            {/* Active Paragraph AI Summary */}
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
               <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-400">
-                <span>当前共振段落：第 {activeParagraph.seq_index + 1} 段</span>
+                <span className="inline-flex items-center gap-1">
+                  <span>第 {activeParagraph.seq_index + 1} 段 · AI 凝练总结</span>
+                </span>
                 <span>{capsules.length} 只时间胶囊</span>
               </div>
-              <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
-                「{activeParagraph.content}」
+              <p className="text-xs leading-relaxed text-slate-700">
+                {paragraphSummary || '正在为你凝练本段核心观点…'}
               </p>
             </div>
 
@@ -258,18 +278,18 @@ export default function KanshanPod({
                   <div className="flex items-center gap-1">
                     {(['resonance', 'confused', 'debate'] as SignalType[]).map((st) => {
                       const meta = SIGNAL_META[st];
+                      const Icon = meta.Icon;
                       const active = draftSignal === st;
                       return (
                         <button
                           key={st}
                           type="button"
                           onClick={() => setDraftSignal(st)}
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
-                            active
-                              ? 'bg-[#0066FF] text-white'
-                              : 'bg-white text-slate-500 hover:bg-slate-100'
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                            active ? meta.composerActiveClass : meta.composerIdleClass
                           }`}
                         >
+                          <Icon className="h-2.5 w-2.5" />
                           {meta.label}
                         </button>
                       );

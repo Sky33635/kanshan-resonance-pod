@@ -271,6 +271,125 @@ export async function fetchZhihuQuota(
   return payload.Data ?? [];
 }
 
+const paragraphSummaryCache = new Map<string, string>();
+
+function distillParagraphFallback(content: string): string {
+  const cleaned = content.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+
+  const sentences = cleaned
+    .split(/(?<=[。！？；])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 6);
+
+  const cues = [
+    '本质',
+    '核心',
+    '关键',
+    '其实',
+    '因为',
+    '所以',
+    '在于',
+    '真正',
+    '需要',
+    '如何',
+    '意味着',
+    '不是',
+    '而是',
+    '越',
+  ];
+
+  let best = sentences[0] || cleaned;
+  let bestScore = -1;
+
+  for (const s of sentences) {
+    let score = 0;
+    for (const cue of cues) {
+      if (s.includes(cue)) score += 3;
+    }
+    const len = Array.from(s).length;
+    if (len >= 14 && len <= 44) score += 4;
+    else if (len > 44 && len <= 65) score += 2;
+    if (score > bestScore) {
+      bestScore = score;
+      best = s;
+    }
+  }
+
+  let result = best.replace(/[；，、]+$/, '');
+  const chars = Array.from(result);
+  if (chars.length > 44) {
+    const sub = chars.slice(0, 44).join('');
+    const lastComma = Math.max(sub.lastIndexOf('，'), sub.lastIndexOf('：'), sub.lastIndexOf('；'));
+    if (lastComma >= 14) {
+      result = sub.slice(0, lastComma);
+    } else {
+      result = sub;
+    }
+  }
+  if (!/[。！？]$/.test(result)) {
+    result += '。';
+  }
+  return result;
+}
+
+export async function summarizeParagraphOneSentence(
+  paragraphId: string,
+  content: string,
+  articleTitle?: string
+): Promise<string> {
+  const cached = paragraphSummaryCache.get(paragraphId);
+  if (cached) return cached;
+
+  const agnesKey = process.env.AGNES_API_KEY?.trim();
+  const agnesBase = process.env.AGNES_BASE_URL?.trim().replace(/\/+$/, '');
+
+  if (agnesKey && agnesBase) {
+    try {
+      const endpoint = agnesBase.endsWith('/chat/completions')
+        ? agnesBase
+        : `${agnesBase}/chat/completions`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${agnesKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          max_tokens: 64,
+          temperature: 0.3,
+          messages: [
+            {
+              role: 'user',
+              content: `请将以下文章《${articleTitle || ''}》段落提炼为一句完整通顺的中文核心总结（不超过35字，不要省略号）：\n${content}`,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const aiText = data.choices?.[0]?.message?.content
+          ?.replace(/[\r\n]+/g, ' ')
+          .trim();
+        if (aiText && Array.from(aiText).length >= 6) {
+          paragraphSummaryCache.set(paragraphId, aiText);
+          return aiText;
+        }
+      }
+    } catch {
+      // Fallback to local distiller on timeout/error
+    }
+  }
+
+  const distilled = distillParagraphFallback(content);
+  paragraphSummaryCache.set(paragraphId, distilled);
+  return distilled;
+}
+
 export type ViewpointTierUsed =
   | 'L1_prewarmed_cache'
   | 'L2_zhihu_search'
