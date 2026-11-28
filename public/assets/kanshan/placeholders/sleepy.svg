@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none">
+  <circle cx="80" cy="84" r="64" fill="#F3F0FF" stroke="#7C3AED" stroke-opacity="0.25" stroke-width="2"/>
+  <ellipse cx="80" cy="134" rx="34" ry="7" fill="#7C3AED" fill-opacity="0.14"/>
+  <!-- Left & Right Fox Ears -->
+  <path d="M44 60 L50 28 L72 48 Z" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M116 60 L110 28 L88 48 Z" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M51 54 L54 36 L66 47 Z" fill="#7C3AED" fill-opacity="0.22"/>
+  <path d="M109 54 L106 36 L94 47 Z" fill="#7C3AED" fill-opacity="0.22"/>
+  <!-- Head -->
+  <ellipse cx="80" cy="82" rx="40" ry="34" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2.5"/>
+  <!-- Cheeks -->
+  <ellipse cx="55" cy="88" rx="6" ry="3.5" fill="#FDA4AF" fill-opacity="0.65"/>
+  <ellipse cx="105" cy="88" rx="6" ry="3.5" fill="#FDA4AF" fill-opacity="0.65"/>
+  <!-- Eyes -->
+  <path d="M58 78 Q64 82 70 78" stroke="#475569" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M90 78 Q96 82 102 78" stroke="#475569" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <!-- Nose -->
+  <ellipse cx="80" cy="84" rx="4" ry="2.8" fill="#1E293B"/>
+  <!-- State Extra -->
+  <text x="112" y="42" font-size="16" font-weight="bold" fill="#7C3AED">Z</text><text x="124" y="30" font-size="12" font-weight="bold" fill="#A78BFA">z</text>
+  <!-- Status Pill -->
+  <rect x="44" y="136" width="72" height="18" rx="9" fill="#7C3AED"/>
+  <text x="80" y="148.5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#FFFFFF">Zzz</text>
+</svg>

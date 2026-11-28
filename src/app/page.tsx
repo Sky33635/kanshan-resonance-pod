@@ -1,0 +1,503 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BadgeCheck,
+  BookMarked,
+  LogIn,
+  PlusCircle,
+  Radio,
+  Sparkles,
+} from 'lucide-react';
+import ArticleImportModal from '@/components/ArticleImportModal';
+import ArticleReader from '@/components/ArticleReader';
+import KanshanPod from '@/components/KanshanPod';
+import ResonanceShareModal from '@/components/ResonanceShareModal';
+import type {
+  ArticleRecord,
+  ParagraphRecord,
+  SignalType,
+  TimeCapsuleRecord,
+} from '@/lib/db';
+import {
+  FSM_TIMINGS,
+  getGreetingBubble,
+  getResonanceResultBubble,
+  getSignalReceivedBubble,
+  KANSHAN_ASSETS,
+  type KanshanState,
+} from '@/lib/fsm';
+import type { ResolvedViewpointResponse, ZhihuRuntimeStatus } from '@/lib/zhihu';
+
+interface AuthStatus {
+  authenticated: boolean;
+  user: { name: string; badge: string } | null;
+  oauthConfigured: boolean;
+}
+
+export default function HomePage() {
+  const [articles, setArticles] = useState<ArticleRecord[]>([]);
+  const [currentArticle, setCurrentArticle] = useState<ArticleRecord | null>(null);
+  const [paragraphs, setParagraphs] = useState<ParagraphRecord[]>([]);
+  const [activeParagraph, setActiveParagraph] = useState<ParagraphRecord | null>(null);
+  const [litParagraphIds, setLitParagraphIds] = useState<string[]>([]);
+  const [capsules, setCapsules] = useState<TimeCapsuleRecord[]>([]);
+  const [viewpoint, setViewpoint] = useState<ResolvedViewpointResponse | null>(null);
+  const [isQuerying, setIsQuerying] = useState(false);
+
+  const [kanshanState, setKanshanState] = useState<KanshanState>('GREETING');
+  const [bubbleText, setBubbleText] = useState<string>(KANSHAN_ASSETS.GREETING.defaultBubble);
+  const [demoMode, setDemoMode] = useState<boolean>(true);
+  const [runtimeStatus, setRuntimeStatus] = useState<ZhihuRuntimeStatus | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+
+  const fsmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const kanshanStateRef = useRef<KanshanState>(kanshanState);
+
+  useEffect(() => {
+    kanshanStateRef.current = kanshanState;
+  }, [kanshanState]);
+
+  const clearFsmTimer = useCallback(() => {
+    if (fsmTimerRef.current) {
+      clearTimeout(fsmTimerRef.current);
+      fsmTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerGreeting = useCallback(
+    (readersCount: number) => {
+      clearFsmTimer();
+      setKanshanState('GREETING');
+      setBubbleText(getGreetingBubble(readersCount));
+      fsmTimerRef.current = setTimeout(() => {
+        setKanshanState('IDLE');
+        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+      }, FSM_TIMINGS.GREETING_MS);
+    },
+    [clearFsmTimer]
+  );
+
+  // Sleepy inactivity timer (180s) + Alt+S shortcut
+  const resetSleepyTimer = useCallback(() => {
+    if (sleepyTimerRef.current) {
+      clearTimeout(sleepyTimerRef.current);
+    }
+    sleepyTimerRef.current = setTimeout(() => {
+      if (kanshanStateRef.current === 'IDLE') {
+        setKanshanState('SLEEPY');
+        setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+      }
+    }, FSM_TIMINGS.SLEEPY_IDLE_MS);
+  }, []);
+
+  const wakeFromSleepy = useCallback(() => {
+    if (kanshanStateRef.current === 'SLEEPY') {
+      setKanshanState('IDLE');
+      setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+    }
+    resetSleepyTimer();
+  }, [resetSleepyTimer]);
+
+  useEffect(() => {
+    resetSleepyTimer();
+
+    const handleActivity = () => {
+      if (kanshanStateRef.current === 'SLEEPY') {
+        setKanshanState('IDLE');
+        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+      }
+      resetSleepyTimer();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        clearFsmTimer();
+        setKanshanState('SLEEPY');
+        setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+      }
+    };
+
+    window.addEventListener('mousemove', handleActivity, { passive: true });
+    window.addEventListener('scroll', handleActivity, { passive: true });
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      if (sleepyTimerRef.current) clearTimeout(sleepyTimerRef.current);
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('scroll', handleActivity);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [clearFsmTimer, resetSleepyTimer]);
+
+  const loadArticleById = useCallback(
+    async (articleId: string) => {
+      const res = await fetch(`/api/article/parse?id=${encodeURIComponent(articleId)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        article: ArticleRecord;
+        paragraphs: ParagraphRecord[];
+      };
+      setCurrentArticle(data.article);
+      setParagraphs(data.paragraphs);
+      setActiveParagraph(null);
+      setLitParagraphIds([]);
+      setCapsules([]);
+      setViewpoint(null);
+      triggerGreeting(data.article.active_readers_count);
+    },
+    [triggerGreeting]
+  );
+
+  // Initial load: articles + auth status
+  useEffect(() => {
+    let mounted = true;
+    async function bootstrap() {
+      const [artRes, authRes] = await Promise.all([
+        fetch('/api/article/parse'),
+        fetch('/api/auth/zhihu?action=status'),
+      ]);
+
+      if (!mounted) return;
+
+      if (artRes.ok) {
+        const data = (await artRes.json()) as {
+          articles: ArticleRecord[];
+          runtimeStatus: ZhihuRuntimeStatus;
+        };
+        setArticles(data.articles);
+        setRuntimeStatus(data.runtimeStatus);
+        setDemoMode(data.runtimeStatus.defaultDemoFallback);
+        if (data.articles.length > 0) {
+          await loadArticleById(data.articles[0].id);
+        }
+      }
+
+      if (authRes.ok) {
+        const authData = (await authRes.json()) as AuthStatus;
+        setAuthStatus(authData);
+      }
+    }
+
+    void bootstrap();
+    return () => {
+      mounted = false;
+      clearFsmTimer();
+    };
+  }, [clearFsmTimer, loadArticleById]);
+
+  async function handleTriggerSignal(
+    paragraph: ParagraphRecord,
+    signalType: SignalType,
+    forceDeepZhida = false
+  ) {
+    clearFsmTimer();
+    setActiveParagraph(paragraph);
+    setLitParagraphIds((prev) =>
+      prev.includes(paragraph.id) ? prev : [...prev, paragraph.id]
+    );
+    setIsQuerying(true);
+
+    // State 3: CONFUSED (0.8s) -> TYPING -> IDLE
+    setKanshanState('CONFUSED');
+    setBubbleText(getSignalReceivedBubble(signalType));
+
+    const fetchPromise = fetch('/api/resonance/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paragraphId: paragraph.id,
+        signalType,
+        incrementSignal: !forceDeepZhida,
+        forceDeepZhida,
+        demoMode,
+      }),
+    }).then(async (r) => {
+      if (!r.ok) throw new Error('QUERY_FAILED');
+      return (await r.json()) as {
+        paragraph: ParagraphRecord;
+        capsules: TimeCapsuleRecord[];
+        viewpoint: ResolvedViewpointResponse;
+      };
+    });
+
+    fsmTimerRef.current = setTimeout(async () => {
+      setKanshanState('TYPING');
+      setBubbleText(KANSHAN_ASSETS.TYPING.defaultBubble);
+      try {
+        const result = await fetchPromise;
+        setParagraphs((prev) =>
+          prev.map((p) => (p.id === result.paragraph.id ? result.paragraph : p))
+        );
+        setActiveParagraph(result.paragraph);
+        setCapsules(result.capsules);
+        setViewpoint(result.viewpoint);
+        setKanshanState('IDLE');
+        setBubbleText(getResonanceResultBubble(result.capsules.length));
+      } catch {
+        setKanshanState('IDLE');
+        setBubbleText('信号打捞遇到了一点小波动，再点一次试试看～');
+      } finally {
+        setIsQuerying(false);
+      }
+    }, FSM_TIMINGS.CONFUSED_MS);
+  }
+
+  async function handleCreateCapsule(
+    signalType: SignalType,
+    content: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!activeParagraph) return { ok: false, error: '请先选择一个段落' };
+
+    const res = await fetch('/api/capsule/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paragraphId: activeParagraph.id,
+        signalType,
+        content,
+      }),
+    });
+
+    const data = (await res.json()) as {
+      capsules?: TimeCapsuleRecord[];
+      paragraph?: ParagraphRecord;
+      error?: string;
+    };
+
+    if (!res.ok || !data.capsules || !data.paragraph) {
+      return { ok: false, error: data.error || '封存失败' };
+    }
+
+    setCapsules(data.capsules);
+    setActiveParagraph(data.paragraph);
+    setParagraphs((prev) =>
+      prev.map((p) => (p.id === data.paragraph!.id ? data.paragraph! : p))
+    );
+
+    // State 4: DRIBBLING (3s) -> IDLE
+    clearFsmTimer();
+    setKanshanState('DRIBBLING');
+    setBubbleText(KANSHAN_ASSETS.DRIBBLING.defaultBubble);
+    fsmTimerRef.current = setTimeout(() => {
+      setKanshanState('IDLE');
+      setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+    }, FSM_TIMINGS.DRIBBLING_MS);
+
+    return { ok: true };
+  }
+
+  async function handleZhihuLoginClick() {
+    setAuthNotice(null);
+    if (authStatus?.authenticated) {
+      await fetch('/api/auth/zhihu?action=logout');
+      setAuthStatus((prev) => (prev ? { ...prev, authenticated: false, user: null } : prev));
+      return;
+    }
+
+    if (authStatus?.oauthConfigured) {
+      window.location.href = '/api/auth/zhihu?action=login';
+      return;
+    }
+
+    const res = await fetch('/api/auth/zhihu?action=login');
+    const data = (await res.json()) as { error?: string };
+    setAuthNotice(
+      data.error || '未配置知乎 OAuth 2.0 凭证，当前以匿名代号身份参与同频批注。'
+    );
+  }
+
+  const highlightedParagraphs = paragraphs.filter((p) =>
+    litParagraphIds.includes(p.id)
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F6F8FA]">
+      {/* Top Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0066FF] text-white shadow-sm">
+              <Radio className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-base font-bold tracking-tight text-slate-900">
+                  看山同频舱
+                </span>
+                <span className="hidden rounded-full bg-[#EBF3FF] px-2 py-0.5 text-[11px] font-semibold text-[#0066FF] sm:inline">
+                  知乎灵魂共振器
+                </span>
+                {demoMode && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    离线演示模式（Demo Fallback）
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Prewarmed / Parsed Article Switcher */}
+            <div className="relative flex items-center">
+              <BookMarked className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+              <select
+                value={currentArticle?.id || ''}
+                onChange={(e) => void loadArticleById(e.target.value)}
+                className="max-w-[230px] truncate rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-700 focus:border-[#0066FF] focus:outline-none sm:max-w-[300px]"
+              >
+                {articles.map((art) => (
+                  <option key={art.id} value={art.id}>
+                    {art.is_prewarmed ? '★ ' : ''}
+                    {art.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              解析新文章
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleZhihuLoginClick()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+            >
+              {authStatus?.authenticated ? (
+                <>
+                  <BadgeCheck className="h-3.5 w-3.5 text-[#0066FF]" />
+                  {authStatus.user?.name}
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-3.5 w-3.5" />
+                  知乎授权
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsShareOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#005CE6]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              共振卡 ({litParagraphIds.length}/3)
+            </button>
+          </div>
+        </div>
+
+        {authNotice && (
+          <div className="border-t border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">
+            {authNotice}
+          </div>
+        )}
+      </header>
+
+      {/* Main Dual-Column Workspace */}
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 xl:col-span-8">
+          <ArticleReader
+            article={currentArticle}
+            paragraphs={paragraphs}
+            activeParagraphId={activeParagraph?.id ?? null}
+            litParagraphIds={litParagraphIds}
+            onTriggerSignal={(p, st) => void handleTriggerSignal(p, st, false)}
+            onOpenShareModal={() => setIsShareOpen(true)}
+          />
+        </div>
+
+        <div className="lg:col-span-5 xl:col-span-4">
+          <KanshanPod
+            kanshanState={kanshanState}
+            bubbleText={bubbleText}
+            activeParagraph={activeParagraph}
+            capsules={capsules}
+            viewpoint={viewpoint}
+            isQuerying={isQuerying}
+            demoMode={demoMode}
+            onTriggerSleepyPreview={() => {
+              clearFsmTimer();
+              setKanshanState('SLEEPY');
+              setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+            }}
+            onWakeFromSleepy={wakeFromSleepy}
+            onCreateCapsule={handleCreateCapsule}
+            onDeepZhida={() => {
+              if (activeParagraph) {
+                void handleTriggerSignal(activeParagraph, 'debate', true);
+              }
+            }}
+          />
+        </div>
+      </main>
+
+      {/* Bottom-right Discreet Demo / Live Mode Switch */}
+      <div className="fixed bottom-4 right-4 z-40">
+        <button
+          type="button"
+          onClick={() => setDemoMode((prev) => !prev)}
+          title="切换 Live API 与 Offline Demo 兜底模式"
+          className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md transition ${
+            demoMode
+              ? 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100'
+              : 'border-emerald-300 bg-emerald-50/95 text-emerald-900 hover:bg-emerald-100'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              demoMode ? 'bg-amber-500' : 'bg-emerald-500'
+            }`}
+          />
+          <span>{demoMode ? 'Offline Demo 模式' : 'Live API 模式'}</span>
+          {!demoMode && !runtimeStatus?.zhihuApiKeyConfigured && (
+            <span className="text-[10px] font-normal text-amber-700">(未配 Key 将降级)</span>
+          )}
+        </button>
+      </div>
+
+      {/* Modals */}
+      <ArticleImportModal
+        isOpen={isImportOpen}
+        demoMode={demoMode}
+        onClose={() => setIsImportOpen(false)}
+        onParsed={(article, parsedParagraphs) => {
+          setArticles((prev) => [
+            article,
+            ...prev.filter((item) => item.id !== article.id),
+          ]);
+          setCurrentArticle(article);
+          setParagraphs(parsedParagraphs);
+          setActiveParagraph(null);
+          setLitParagraphIds([]);
+          setCapsules([]);
+          setViewpoint(null);
+          triggerGreeting(article.active_readers_count);
+        }}
+      />
+
+      <ResonanceShareModal
+        isOpen={isShareOpen}
+        article={currentArticle}
+        highlightedParagraphs={
+          highlightedParagraphs.length > 0
+            ? highlightedParagraphs
+            : paragraphs.slice(0, 1)
+        }
+        onClose={() => setIsShareOpen(false)}
+      />
+    </div>
+  );
+}

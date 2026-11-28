@@ -1,0 +1,123 @@
+# 看山同频舱 / 知乎灵魂共振器（KanShan Resonance Pod）
+
+> **知乎黑客松 S3 · 赛道 02（AI × 陪伴与交互）**  
+> 拒绝「全知老师式 AI 说教」与「静态吉祥物贴图」——将 AI 定位为「语义对齐引擎 + 情绪传递员」，通过 6 状态有限状态机（FSM）驱动 3D「刘看山」动态形象，完成「段落级跨时空知友批注漂流瓶 + 站内高赞答主观点对照 + 同频共振分享卡」闭环。
+
+---
+
+## 一、技术栈与核心目录
+
+- **前端交互**：Next.js 14 (App Router) + TypeScript + Tailwind CSS + Lucide React + `html-to-image`
+- **后端路由**：Next.js Route Handlers (`/api/*`)
+- **数据存储**：SQLite (`better-sqlite3`，通过 `DATABASE_URL` 支持平滑迁移至 Supabase / PostgreSQL)
+- **核心目录**：
+  - `src/lib/db.ts`：4 张核心表（`articles`、`paragraphs`、`time_capsules`、`zhihu_viewpoint_cache`）与 SHA-256 段落指纹
+  - `src/lib/zhihu.ts`：知乎开放平台接口封装 + 三层流量防降级调度器（L1 预热缓存 → L2 知乎搜索 → L3 手动直答 `< 80`/天 + Offline Demo 兜底）
+  - `src/lib/fsm.ts`：刘看山 6 状态机（`GREETING` / `IDLE` / `SLEEPY` / `CONFUSED` / `TYPING` / `DRIBBLING`）集中资源清单与人设台词库
+  - `public/assets/kanshan/`：3D 建模 GIF 热替换槽位
+
+---
+
+## 二、本地开发与数据预热启动步骤
+
+### 1. 安装依赖
+```bash
+npm install
+```
+
+### 2. 配置环境变量
+```bash
+cp .env.example .env.local
+```
+> 若尚未取得知乎开放平台凭证，保持 `DEMO_FALLBACK_MODE=true` 即可完整运行离线演示模式（UI 会明确标示「离线演示模式 Demo Fallback」）。
+
+### 3. 预热本地 SQLite 数据库与状态占位图
+```bash
+npx tsx scripts/seed_articles.ts
+```
+该脚本会自动：
+- 创建 `./data/kanshan.db` 与 4 张核心表
+- 写入 **5 篇**知乎精选长文、**25 个**段落指纹锚点、**65 条**跨时空时间胶囊批注与 **25 组**站内高赞正反观点对照缓存
+- 在 `public/assets/kanshan/placeholders/` 生成 6 张状态占位 SVG（当真实 `.gif` 尚未放入时自动兜底）
+
+如需重置演示数据库：
+```bash
+npx tsx scripts/seed_articles.ts --reset
+```
+
+### 4. 启动开发服务器
+```bash
+npm run dev
+```
+打开浏览器访问 [http://localhost:3000](http://localhost:3000)（按 `Alt + S` 可立即预览看山「瞌睡提醒」状态）。
+
+---
+
+## 三、3D 刘看山 GIF 热替换规范（免改代码生效）
+
+- 未压缩的 Blender / C4D / Maya 建模工程原文件请统一放在根目录 `raw_models/`（已被 `.gitignore` 严格忽略，切勿提交大型原始工程文件到 Git）。
+- 导出透明背景 GIF 后，只需按以下精确文件名放入 `public/assets/kanshan/`，刷新页面即可**零代码修改自动替换**：
+  1. `greeting.gif`（打招呼 / 入舱唤醒，2.5s）
+  2. `idle.gif`（待机 / 陪伴阅读，循环）
+  3. `sleepy.gif`（瞌睡 / 静默防疲劳提醒，`Alt+S` 可预览）
+  4. `confused.gif`（疑惑 / 收到段落信号，0.8s）
+  5. `typing.gif`（打电脑 / 检索同频信号）
+  6. `dribbling.gif`（运球 / 封存时间胶囊庆祝，3s）
+
+> **防抽帧说明**：前端已统一使用原生 `<img>` 搭配 `object-contain` 并在 `next.config.mjs` 开启 `images: { unoptimized: true }`，确保 GIF 动效不被压缩成静态图。
+
+---
+
+## 四、校内三人团队极简 Git 分支规范
+
+为避免三人同时修改 `src/app/page.tsx` 产生合并冲突，项目已将主页面拆分为独立组件，团队严格按以下分支分工：
+
+| 分支名称 | 负责模块 | 主要负责文件 |
+| --- | --- | --- |
+| `main` | 稳定发布主干 | 仅接受通过 `npm run build` 验证的 PR 合并 |
+| `feat/reading-ui` | 左侧阅读区与分享海报 | `src/components/ArticleReader.tsx`、`src/components/ResonanceShareModal.tsx`、`src/components/ArticleImportModal.tsx` |
+| `feat/zhihu-api` | 数据库、三层调度器与 API | `src/lib/db.ts`、`src/lib/zhihu.ts`、`src/app/api/**`、`scripts/seed_articles.ts` |
+| `feat/kanshan-3d` | 看山 6 状态机与 3D 舞台 | `src/lib/fsm.ts`、`src/components/KanshanPod.tsx`、`public/assets/kanshan/*.gif` |
+
+### 日常协作工作流
+1. **拉取对应开发分支**：
+   ```bash
+   git checkout -b feat/reading-ui   # 或 feat/zhihu-api、feat/kanshan-3d
+   ```
+2. **同步主干最新进度（减少冲突）**：
+   ```bash
+   git fetch origin
+   git rebase origin/main
+   ```
+3. **提交与合并前自检**：
+   - 不要修改他人分支负责的核心组件；若需调整 `src/app/page.tsx` 接口契约，先在群内对齐后由一人统一改动。
+   - 推送前务必本地跑通 `npm run build`。
+   ```bash
+   git add .
+   git commit -m "feat(reading-ui): optimize paragraph signal lamp hover state"
+   git push -u origin feat/reading-ui
+   ```
+
+---
+
+## 五、服务器生产部署指引
+
+1. **拉取代码并安装依赖**：
+   ```bash
+   npm ci
+   ```
+2. **配置生产环境变量**：
+   在服务器创建 `.env.local`，填入真实的 `ZHIHU_API_KEY`、`ZHIHU_CLIENT_ID`、`ZHIHU_CLIENT_SECRET`、`ZHIHU_OAUTH_REDIRECT_URI` 与 `AGNES_API_KEY`；若需保留离线兜底演示，可设置 `DEMO_FALLBACK_MODE=false`（或由前端右下角开关切换）。
+3. **初始化生产数据库**：
+   ```bash
+   npx tsx scripts/seed_articles.ts
+   ```
+4. **构建并启动服务**：
+   ```bash
+   npm run build
+   npm run start
+   ```
+   建议使用 PM2 守护进程并配合 Nginx 反向代理至 `3000` 端口：
+   ```bash
+   pm2 start npm --name "kanshan-pod" -- start
+   ```
