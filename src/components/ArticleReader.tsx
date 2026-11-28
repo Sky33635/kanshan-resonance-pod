@@ -120,10 +120,7 @@ export default function ArticleReader({
 
       {/* Continuous Paragraph Stream with Left Signal Rail */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-8">
-        <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
-          <p className="text-xs font-medium text-slate-500">
-            点击段落左侧的「共鸣 / 疑惑 / 杠一下」（每人每项限点一次，再点取消），即可在右侧打捞同频批注与站内高赞观点
-          </p>
+        <div className="mb-5 flex items-center justify-end border-b border-slate-100 pb-3">
           <span className="hidden shrink-0 text-xs text-slate-400 sm:inline">
             共 {paragraphs.length} 段
           </span>
