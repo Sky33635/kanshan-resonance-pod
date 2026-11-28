@@ -127,8 +127,8 @@ npm run dev
 ## 六、全自动 CI/CD 与阿里云 Ubuntu 一键上线清单
 
 本项目已内置 **GitHub Actions CI/CD**（[ci.yml](.github/workflows/ci.yml) + [deploy.yml](.github/workflows/deploy.yml)）与 **本地 Git Hook 防呆检查**（`.githooks/pre-commit`）：
-- 每次向 `feat/*` 推送或向 `main` 提 PR：自动执行类型检查、数据库预热验证与 `npm run build`。
-- 每次合入 `main`：自动通过 SSH + `rsync` 同步代码到阿里云 Ubuntu 服务器、平滑重启 PM2 并执行接口健康检查（保留服务器上的 `.env.local` 与 `data/kanshan.db` 不被覆盖）。
+- 每次向 `feat/*` 推送或向 `main` 提 PR：GitHub 云端 Runner 自动执行类型检查、数据库预热验证与 `npm run build`。
+- 每次合入 `main`：先由云端完成构建校验，再由驻留在阿里云服务器上的 **Self-Hosted Runner**（`[self-hosted, linux, aliyun]`）直接同步代码到 `/opt/kanshan-pod` 并平滑重启 PM2 与健康检查——**无需对外开放 SSH 22 端口，也无需配置 SSH 私钥 Secrets**，同时保留服务器上的 `.env.local` 与 `data/kanshan.db` 不被覆盖。
 
 ### 首次接入仅需 3 步：
 1. **推送代码与 3 条开发分支到 GitHub**：
@@ -136,13 +136,16 @@ npm run dev
    git remote add origin <你的GitHub仓库URL>
    git push -u origin --all
    ```
-2. **在阿里云 Ubuntu 服务器执行一次初始化脚本**（自动装好 Node 22、PM2、Nginx 80 端口反代并生成部署密钥）：
+2. **在阿里云 Ubuntu 服务器执行一次系统初始化**（自动装好 Node 22、PM2、Nginx 80 端口反代；若已初始化过可跳过）：
    ```bash
    sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/<你的用户名>/<仓库名>/main/scripts/server_init.sh)"
    ```
-   > 若尚未公开仓库，也可先 `scp scripts/server_init.sh root@<服务器IP>:/tmp/` 后执行 `sudo bash /tmp/server_init.sh`。同时记得在**阿里云 ECS 安全组**放行入方向 **TCP 80** 端口。
-3. **在 GitHub 仓库配置 3 个 Secrets**（`Settings → Secrets and variables → Actions → New repository secret`）：
-   - `SERVER_HOST`：阿里云公网 IP
-   - `SERVER_USER`：`root`
-   - `SERVER_SSH_KEY`：`server_init.sh` 最后打印出的私钥完整内容
+   > 同时记得在**阿里云 ECS 安全组**放行入方向 **TCP 80** 端口（无需放行 22 给 GitHub）。
+3. **绑定阿里云 Self-Hosted Runner（一劳永逸）**：
+   - 打开 GitHub 仓库 **Settings → Actions → Runners → New self-hosted runner**，复制页面给出的 `TOKEN`。
+   - 在阿里云 Ubuntu 服务器执行：
+   ```bash
+   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/<你的用户名>/<仓库名>/main/scripts/install_runner.sh)" -- <你的RUNNER_TOKEN>
+   ```
+   看到 Runners 页面出现绿灯 `Idle` 后，以后每次往 `main` 合入 PR 都会自动部署上线！
 

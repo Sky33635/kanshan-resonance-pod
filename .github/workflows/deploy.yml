@@ -35,67 +35,29 @@ jobs:
         run: npm run build
 
   deploy:
-    name: Sync & Reload on Aliyun
+    name: Local Sync & Reload on Aliyun Runner
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, aliyun]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check deployment secrets
-        id: check_secrets
+      - name: Sync workspace to /opt/kanshan-pod and reload PM2
         shell: bash
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
-        run: |
-          if [ -z "${SERVER_HOST}" ] || [ -z "${SERVER_SSH_KEY}" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "### ⏳ 尚未配置阿里云部署 Secrets，已跳过自动部署"
-              echo ""
-              echo "本次构建验证已通过！完成以下步骤后，后续推送 \`main\` 将全自动上线："
-              echo "1. 在阿里云 Ubuntu 服务器运行一次 \`bash scripts/server_init.sh\`"
-              echo "2. 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 添加："
-              echo "   - \`SERVER_HOST\`（阿里云公网 IP）"
-              echo "   - \`SERVER_USER\`（如 \`root\`）"
-              echo "   - \`SERVER_SSH_KEY\`（\`server_init.sh\` 输出的私钥内容）"
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "configured=true" >> "$GITHUB_OUTPUT"
-
-      - name: Sync code & deploy to Alibaba Cloud Ubuntu
-        if: steps.check_secrets.outputs.configured == 'true'
-        shell: bash
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
-          SERVER_USER: ${{ secrets.SERVER_USER || 'root' }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT || '22' }}
-          APP_DIR: ${{ secrets.APP_DIR || '/opt/kanshan-pod' }}
         run: |
           set -euo pipefail
+          APP_DIR="/opt/kanshan-pod"
+          mkdir -p "$APP_DIR"
 
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$SERVER_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-
-          SSH_CMD="ssh -i ~/.ssh/deploy_key -p $SERVER_PORT -o StrictHostKeyChecking=accept-new"
-
-          $SSH_CMD "${SERVER_USER}@${SERVER_HOST}" "mkdir -p '${APP_DIR}'"
-
-          rsync -az --delete \
-            -e "$SSH_CMD" \
+          rsync -a --delete \
             --exclude='.git/' \
             --exclude='node_modules/' \
             --exclude='.next/' \
             --exclude='.env.local' \
             --exclude='data/' \
             --exclude='raw_models/' \
-            ./ "${SERVER_USER}@${SERVER_HOST}:${APP_DIR}/"
+            ./ "$APP_DIR/"
 
-          $SSH_CMD "${SERVER_USER}@${SERVER_HOST}" "chmod +x '${APP_DIR}/scripts/deploy.sh' && bash '${APP_DIR}/scripts/deploy.sh'"
+          chmod +x "$APP_DIR/scripts/deploy.sh"
+          bash "$APP_DIR/scripts/deploy.sh"
