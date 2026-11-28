@@ -13,6 +13,8 @@ export const DAILY_QUOTA_LIMITS = {
   HOT_LIMIT: 100,
 } as const;
 
+const ZHIHU_OPEN_BASE = 'https://developer.zhihu.com';
+
 const SENSITIVE_WORDS = [
   '傻逼',
   '脑残',
@@ -75,6 +77,22 @@ export function validateCapsuleContent(raw: string): CapsuleValidationResult {
   return { ok: true, cleaned, charCount };
 }
 
+export function getZhihuAccessSecret(): string {
+  return (
+    process.env.ZHIHU_ACCESS_SECRET?.trim() ||
+    process.env.ZHIHU_API_KEY?.trim() ||
+    ''
+  );
+}
+
+export function buildZhihuHeaders(accessSecret: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${accessSecret}`,
+    'X-Request-Timestamp': String(Math.floor(Date.now() / 1000)),
+    'Content-Type': 'application/json',
+  };
+}
+
 export interface ZhihuRuntimeStatus {
   zhihuApiKeyConfigured: boolean;
   zhihuOAuthConfigured: boolean;
@@ -85,11 +103,14 @@ export interface ZhihuRuntimeStatus {
 }
 
 export function getZhihuRuntimeStatus(): ZhihuRuntimeStatus {
+  const oauthAppId =
+    process.env.ZHIHU_OAUTH_APP_ID?.trim() || process.env.ZHIHU_CLIENT_ID?.trim();
+  const oauthAppKey =
+    process.env.ZHIHU_OAUTH_APP_KEY?.trim() || process.env.ZHIHU_CLIENT_SECRET?.trim();
+
   return {
-    zhihuApiKeyConfigured: Boolean(process.env.ZHIHU_API_KEY?.trim()),
-    zhihuOAuthConfigured: Boolean(
-      process.env.ZHIHU_CLIENT_ID?.trim() && process.env.ZHIHU_CLIENT_SECRET?.trim()
-    ),
+    zhihuApiKeyConfigured: Boolean(getZhihuAccessSecret()),
+    zhihuOAuthConfigured: Boolean(oauthAppId && oauthAppKey),
     agnesConfigured: Boolean(
       process.env.AGNES_API_KEY?.trim() && process.env.AGNES_BASE_URL?.trim()
     ),
@@ -97,6 +118,157 @@ export function getZhihuRuntimeStatus(): ZhihuRuntimeStatus {
     zhidaUsedToday: getTodayZhidaCount(),
     zhidaDailyGuardLimit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
   };
+}
+
+export interface ZhihuCommentInfo {
+  Content: string;
+}
+
+export interface ZhihuSearchItem {
+  Title: string;
+  ContentType: string;
+  ContentID: string;
+  ContentText: string;
+  Url: string;
+  CommentCount: number;
+  VoteUpCount: number;
+  AuthorName: string;
+  AuthorAvatar?: string;
+  AuthorBadge?: string;
+  AuthorBadgeText?: string;
+  EditTime?: number;
+  CommentInfoList?: ZhihuCommentInfo[];
+  AuthorityLevel?: string;
+  RankingScore?: number;
+}
+
+export interface ZhihuHotItem {
+  Title: string;
+  Url: string;
+  ThumbnailUrl: string;
+  Summary: string;
+}
+
+export interface ZhihuQuotaItem {
+  APIID: string;
+  APIName: string;
+  TotalQuota: number;
+  TotalUsed: number;
+  RemainingQuota: number;
+}
+
+export function stripEmTags(text: string): string {
+  return text.replace(/<\/?em>/gi, '').trim();
+}
+
+export async function searchZhihuContent(
+  query: string,
+  count = 10,
+  accessSecretOverride?: string
+): Promise<ZhihuSearchItem[]> {
+  const accessSecret = accessSecretOverride?.trim() || getZhihuAccessSecret();
+  if (!accessSecret) {
+    throw new Error('ZHIHU_ACCESS_SECRET_MISSING');
+  }
+
+  const safeCount = Math.max(1, Math.min(10, count));
+  const url = new URL(`${ZHIHU_OPEN_BASE}/api/v1/content/zhihu_search`);
+  url.searchParams.set('Query', query);
+  url.searchParams.set('Count', String(safeCount));
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: buildZhihuHeaders(accessSecret),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`ZHIHU_SEARCH_HTTP_${res.status}`);
+  }
+
+  const payload = (await res.json()) as {
+    Code?: number;
+    Message?: string;
+    Data?: { Items?: ZhihuSearchItem[] };
+  };
+
+  if (payload.Code !== 0) {
+    throw new Error(`ZHIHU_SEARCH_CODE_${payload.Code ?? 'UNKNOWN'}_${payload.Message ?? ''}`);
+  }
+
+  return (payload.Data?.Items ?? []).map((item) => ({
+    ...item,
+    Title: stripEmTags(item.Title || ''),
+    ContentText: stripEmTags(item.ContentText || ''),
+  }));
+}
+
+export async function fetchZhihuHotList(
+  limit = 20,
+  accessSecretOverride?: string
+): Promise<ZhihuHotItem[]> {
+  const accessSecret = accessSecretOverride?.trim() || getZhihuAccessSecret();
+  if (!accessSecret) {
+    throw new Error('ZHIHU_ACCESS_SECRET_MISSING');
+  }
+
+  const safeLimit = Math.max(1, Math.min(30, limit));
+  const url = `${ZHIHU_OPEN_BASE}/api/v1/content/hot_list?Limit=${safeLimit}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: buildZhihuHeaders(accessSecret),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`ZHIHU_HOT_HTTP_${res.status}`);
+  }
+
+  const payload = (await res.json()) as {
+    Code?: number;
+    Message?: string;
+    Data?: { Items?: ZhihuHotItem[] };
+  };
+
+  if (payload.Code !== 0) {
+    throw new Error(`ZHIHU_HOT_CODE_${payload.Code ?? 'UNKNOWN'}`);
+  }
+
+  return payload.Data?.Items ?? [];
+}
+
+export async function fetchZhihuQuota(
+  apiIds?: string[],
+  accessSecretOverride?: string
+): Promise<ZhihuQuotaItem[]> {
+  const accessSecret = accessSecretOverride?.trim() || getZhihuAccessSecret();
+  if (!accessSecret) {
+    throw new Error('ZHIHU_ACCESS_SECRET_MISSING');
+  }
+
+  const url = new URL(`${ZHIHU_OPEN_BASE}/api/v1/quota`);
+  if (apiIds && apiIds.length > 0) {
+    url.searchParams.set('APIIDs', apiIds.join(','));
+  }
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: buildZhihuHeaders(accessSecret),
+    signal: AbortSignal.timeout(6000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`ZHIHU_QUOTA_HTTP_${res.status}`);
+  }
+
+  const payload = (await res.json()) as {
+    Code?: number;
+    Data?: ZhihuQuotaItem[];
+  };
+  if (payload.Code !== 0) {
+    throw new Error(`ZHIHU_QUOTA_CODE_${payload.Code ?? 'UNKNOWN'}`);
+  }
+  return payload.Data ?? [];
 }
 
 export type ViewpointTierUsed =
@@ -177,46 +349,44 @@ async function fetchZhihuSearchAssembly(
   counterQuote: string;
   counterAuthor: string;
 }> {
-  const apiKey = process.env.ZHIHU_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error('ZHIHU_API_KEY_MISSING');
-  }
-
-  const query = `${articleTitle.slice(0, 24)} ${extractCoreKeywords(paragraph.content).join(' ')}`;
-  const endpoint = `https://openapi.zhihu.com/openapi/search/global?query=${encodeURIComponent(query)}&limit=4`;
-
-  const res = await fetch(endpoint, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    signal: AbortSignal.timeout(4500),
-  });
-
-  if (!res.ok) {
-    throw new Error(`ZHIHU_SEARCH_HTTP_${res.status}`);
-  }
-
-  const data = (await res.json()) as {
-    data?: Array<{ title?: string; excerpt?: string; author?: { name?: string } }>;
-  };
-  const items = data?.data ?? [];
+  const query = `${articleTitle.slice(0, 22)} ${extractCoreKeywords(paragraph.content).join(' ')}`;
+  const items = await searchZhihuContent(query, 5);
   if (items.length === 0) {
     throw new Error('ZHIHU_SEARCH_EMPTY_RESULT');
   }
 
+  // Prioritize real CommentInfoList comments from the matched Zhihu posts
+  const realComments: Array<{ quote: string; author: string }> = [];
+  for (const item of items) {
+    for (const c of item.CommentInfoList ?? []) {
+      const text = stripEmTags(c.Content || '');
+      if (text.length >= 10) {
+        realComments.push({
+          quote: text.slice(0, 130),
+          author: `知乎原帖精选评论（来自《${item.Title.slice(0, 16)}》）`,
+        });
+      }
+    }
+  }
+
+  if (realComments.length >= 2) {
+    return {
+      supportQuote: realComments[0].quote,
+      supportAuthor: realComments[0].author,
+      counterQuote: realComments[1].quote,
+      counterAuthor: realComments[1].author,
+    };
+  }
+
   const first = items[0];
   const second = items[1] ?? items[0];
-
   return {
-    supportQuote: (first.excerpt || first.title || paragraph.content).slice(0, 120),
-    supportAuthor: first.author?.name ? `${first.author.name} · 知乎搜索` : '知乎高赞答主',
-    counterQuote: (second.excerpt || second.title || '不同背景读者对该问题持保留与补充态度。').slice(
-      0,
-      120
-    ),
-    counterAuthor: second.author?.name ? `${second.author.name} · 知乎搜索对照` : '知乎多元视角',
+    supportQuote: (realComments[0]?.quote || first.ContentText || first.Title).slice(0, 130),
+    supportAuthor:
+      realComments[0]?.author ||
+      `${first.AuthorName || '知乎答主'} · ${first.VoteUpCount} 赞同`,
+    counterQuote: (second.ContentText || second.Title || first.ContentText).slice(0, 130),
+    counterAuthor: `${second.AuthorName || '知乎答主'} · ${second.VoteUpCount} 赞同`,
   };
 }
 
@@ -229,22 +399,22 @@ async function fetchZhihuZhidaSynthesis(
   counterQuote: string;
   counterAuthor: string;
 }> {
-  const apiKey = process.env.ZHIHU_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error('ZHIHU_API_KEY_MISSING');
+  const accessSecret = getZhihuAccessSecret();
+  if (!accessSecret) {
+    throw new Error('ZHIHU_ACCESS_SECRET_MISSING');
   }
 
-  const prompt = `针对文章《${articleTitle}》中的段落：「${paragraph.content}」，请提炼一句站内支持补充金句与一句对立反思金句。`;
-  const endpoint = 'https://openapi.zhihu.com/openapi/zhida/query';
+  const prompt = `请针对文章《${articleTitle}》中的段落：「${paragraph.content}」，结合知乎站内高赞讨论，输出两行结果：\n第一行以"观点1："开头（不超过90字，补充或印证视角）；\n第二行以"观点2："开头（不超过90字，反思或不同立场视角）。`;
 
-  const res = await fetch(endpoint, {
+  const res = await fetch(`${ZHIHU_OPEN_BASE}/v1/chat/completions`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ query: prompt }),
-    signal: AbortSignal.timeout(7000),
+    headers: buildZhihuHeaders(accessSecret),
+    body: JSON.stringify({
+      model: 'zhida-fast-1p5',
+      messages: [{ role: 'user', content: prompt }],
+      stream: false,
+    }),
+    signal: AbortSignal.timeout(12000),
   });
 
   if (!res.ok) {
@@ -252,18 +422,40 @@ async function fetchZhihuZhidaSynthesis(
   }
 
   const data = (await res.json()) as {
-    answer?: string;
-    support_quote?: string;
-    counter_quote?: string;
+    choices?: Array<{ message?: { content?: string } }>;
+    error?: { message?: string };
   };
 
+  if (data.error?.message) {
+    throw new Error(`ZHIHU_ZHIDA_ERR_${data.error.message}`);
+  }
+
+  const raw = (data.choices?.[0]?.message?.content || '').trim();
+  if (!raw) {
+    throw new Error('ZHIHU_ZHIDA_EMPTY');
+  }
+
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const line1 = (lines.find((l) => l.startsWith('观点1')) || lines[0] || raw)
+    .replace(/^观点1[：:]\s*/, '')
+    .slice(0, 120);
+  const line2 = (
+    lines.find((l) => l.startsWith('观点2')) ||
+    lines[1] ||
+    '请结合具体语境与样本边界审慎验证该结论。'
+  )
+    .replace(/^观点2[：:]\s*/, '')
+    .slice(0, 120);
+
   return {
-    supportQuote: (data.support_quote || data.answer || paragraph.content).slice(0, 120),
-    supportAuthor: '知乎直答 · 深度思辨提炼',
-    counterQuote: (
-      data.counter_quote || '请结合具体样本与边界条件审慎验证该结论。'
-    ).slice(0, 120),
-    counterAuthor: '知乎直答 · 反方视角校验',
+    supportQuote: line1,
+    supportAuthor: '知乎直答 · 站内高赞提炼 #1',
+    counterQuote: line2,
+    counterAuthor: '知乎直答 · 站内高赞提炼 #2',
   };
 }
 
@@ -367,7 +559,7 @@ export async function resolveViewpointForParagraph(params: {
         zhida_used_today: zhidaUsedToday,
         zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
         api_error:
-          '未在 .env.local 检测到 ZHIHU_API_KEY，无法调用知乎直答接口，已显式降级为离线演示模式（Demo Fallback）。',
+          '未在 .env.local 检测到 ZHIHU_ACCESS_SECRET（或 ZHIHU_API_KEY），无法调用知乎直答接口，已显式降级为离线演示模式（Demo Fallback）。',
       };
     }
 
@@ -434,7 +626,7 @@ export async function resolveViewpointForParagraph(params: {
       zhida_used_today: zhidaUsedToday,
       zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
       api_notice:
-        '离线演示模式（Demo Fallback）：未命中预热缓存，已通过本地语义规则即时拼装正反观点（0 额度消耗）。',
+        '离线演示模式（Demo Fallback）：未命中预热缓存，已通过本地语义规则即时拼装观点（0 额度消耗）。',
     };
   }
 
@@ -452,7 +644,7 @@ export async function resolveViewpointForParagraph(params: {
       zhida_used_today: zhidaUsedToday,
       zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
       api_error:
-        '未在 .env.local 检测到 ZHIHU_API_KEY，无法调用实时知乎搜索接口，已显式降级为离线演示模式（Demo Fallback）。',
+        '未在 .env.local 检测到 ZHIHU_ACCESS_SECRET（或 ZHIHU_API_KEY），无法调用实时知乎搜索接口，已显式降级为离线演示模式（Demo Fallback）。',
     };
   }
 

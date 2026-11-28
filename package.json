@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "seed": "tsx scripts/seed_articles.ts",
+    "sync:zhihu": "tsx scripts/sync_real_zhihu.ts",
     "prepare": "git config core.hooksPath .githooks || true",
     "hooks:install": "git config core.hooksPath .githooks"
   },

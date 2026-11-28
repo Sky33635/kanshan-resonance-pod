@@ -5,13 +5,16 @@ const COOKIE_NAME = 'kanshan_zhihu_user';
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const action = sp.get('action') || 'status';
-  const code = sp.get('code');
+  // Official Zhihu OAuth実測 callback uses `authorization_code`, fallback to `code`
+  const authCode = sp.get('authorization_code') || sp.get('code');
 
-  const clientId = process.env.ZHIHU_CLIENT_ID?.trim();
-  const clientSecret = process.env.ZHIHU_CLIENT_SECRET?.trim();
+  const appId =
+    process.env.ZHIHU_OAUTH_APP_ID?.trim() || process.env.ZHIHU_CLIENT_ID?.trim();
+  const appKey =
+    process.env.ZHIHU_OAUTH_APP_KEY?.trim() || process.env.ZHIHU_CLIENT_SECRET?.trim();
   const redirectUri =
     process.env.ZHIHU_OAUTH_REDIRECT_URI?.trim() || 'http://localhost:3000/api/auth/zhihu';
-  const oauthConfigured = Boolean(clientId && clientSecret);
+  const oauthConfigured = Boolean(appId && appKey);
 
   if (action === 'logout') {
     const res = NextResponse.json({ ok: true, authenticated: false });
@@ -24,26 +27,25 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            '未配置 ZHIHU_CLIENT_ID / ZHIHU_CLIENT_SECRET，请在 .env.local 填写知乎 OAuth 2.0 凭证后重试。',
+            '未配置知乎 OAuth 凭证（ZHIHU_OAUTH_APP_ID / ZHIHU_OAUTH_APP_KEY），请在 .env.local 填写后重试。',
           oauthConfigured: false,
         },
         { status: 400 }
       );
     }
 
-    const authorizeUrl = new URL('https://oauth.zhihu.com/oauth/authorize');
-    authorizeUrl.searchParams.set('client_id', clientId!);
+    const authorizeUrl = new URL('https://openapi.zhihu.com/authorize');
     authorizeUrl.searchParams.set('redirect_uri', redirectUri);
+    authorizeUrl.searchParams.set('app_id', appId!);
     authorizeUrl.searchParams.set('response_type', 'code');
-    authorizeUrl.searchParams.set('scope', 'read_user');
     return NextResponse.redirect(authorizeUrl.toString());
   }
 
-  if (code) {
+  if (authCode) {
     if (!oauthConfigured) {
       return NextResponse.json(
         {
-          error: '收到授权码但未配置 ZHIHU_CLIENT_ID / ZHIHU_CLIENT_SECRET，无法换取令牌。',
+          error: '收到授权码但未配置 ZHIHU_OAUTH_APP_ID / ZHIHU_OAUTH_APP_KEY，无法换取令牌。',
           oauthConfigured: false,
         },
         { status: 400 }
@@ -51,17 +53,19 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-      const tokenRes = await fetch('https://oauth.zhihu.com/oauth/token', {
+      const formBody = new URLSearchParams({
+        app_id: appId!,
+        app_key: appKey!,
+        grant_type: 'authorization_code',
+        redirect_uri: redirectUri,
+        code: authCode,
+      });
+
+      const tokenRes = await fetch('https://openapi.zhihu.com/access_token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          grant_type: 'authorization_code',
-          client_id: clientId,
-          client_secret: clientSecret,
-          redirect_uri: redirectUri,
-          code,
-        }),
-        signal: AbortSignal.timeout(5000),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formBody.toString(),
+        signal: AbortSignal.timeout(6000),
       });
 
       if (!tokenRes.ok) {
@@ -71,7 +75,10 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      const tokenJson = (await tokenRes.json()) as { access_token?: string };
+      const tokenJson = (await tokenRes.json()) as {
+        access_token?: string;
+        code?: number;
+      };
       if (!tokenJson.access_token) {
         return NextResponse.json(
           { error: '知乎 OAuth 响应缺少 access_token' },
@@ -79,18 +86,31 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      const profileRes = await fetch('https://openapi.zhihu.com/openapi/me', {
+      const profileRes = await fetch('https://openapi.zhihu.com/user', {
+        method: 'GET',
         headers: { Authorization: `Bearer ${tokenJson.access_token}` },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(6000),
       });
 
       const profile = profileRes.ok
-        ? ((await profileRes.json()) as { name?: string; headline?: string })
+        ? ((await profileRes.json()) as {
+            uid?: number | string;
+            fullname?: string;
+            headline?: string;
+            code?: number;
+          })
         : {};
 
+      if (!profile.fullname && !profile.uid) {
+        return NextResponse.json(
+          { error: '知乎用户信息接口未返回有效身份信息' },
+          { status: 502 }
+        );
+      }
+
       const userPayload = {
-        name: profile.name || '知乎认证用户',
-        badge: profile.headline || '已同步知乎领域标签',
+        name: profile.fullname || '知乎认证用户',
+        badge: profile.headline || '已同步知乎身份',
       };
 
       const res = NextResponse.redirect(new URL('/', req.url));
