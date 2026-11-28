@@ -44,7 +44,7 @@ const SEED_ARTICLES: SeedArticleInput[] = [
     title: '为什么我们需要的不是「全知 AI 老师」，而是能陪我们一起困惑的同频伙伴？',
     author_name: '林深见鹿',
     author_badge: '认知科学 · 人机交互优秀答主',
-    source_url: 'https://www.zhihu.com/question/660000001/answer/350000001',
+    source_url: '',
     active_readers_count: 1428,
     paragraphs: [
       {
@@ -203,7 +203,7 @@ const SEED_ARTICLES: SeedArticleInput[] = [
     title: '大模型时代的「慢工程学」：为什么越强大的模型，越需要笨拙而确定性的软件底座？',
     author_name: '架构师老张',
     author_badge: '分布式系统 · 知乎年度新知答主',
-    source_url: 'https://www.zhihu.com/question/660000002/answer/350000002',
+    source_url: '',
     active_readers_count: 986,
     paragraphs: [
       {
@@ -350,7 +350,7 @@ const SEED_ARTICLES: SeedArticleInput[] = [
     title: '为什么大城市的夜晚越热闹，年轻人反而越需要「轻量级」的灵魂共振？',
     author_name: '北风吹过九月',
     author_badge: '社会学 · 城市观察优秀答主',
-    source_url: 'https://www.zhihu.com/question/660000003/answer/350000003',
+    source_url: '',
     active_readers_count: 1842,
     paragraphs: [
       {
@@ -497,7 +497,7 @@ const SEED_ARTICLES: SeedArticleInput[] = [
     title: '信息茧房之外：为什么「正反观点并置」比单向推荐更能训练独立思考？',
     author_name: '思辨实验室',
     author_badge: '逻辑与批判性思维 · 盐选专栏作者',
-    source_url: 'https://www.zhihu.com/question/660000004/answer/350000004',
+    source_url: '',
     active_readers_count: 764,
     paragraphs: [
       {
@@ -644,7 +644,7 @@ const SEED_ARTICLES: SeedArticleInput[] = [
     title: '48 小时极限黑客松生存指南：小团队如何用「最小可用闭环」打动挑剔的评委？',
     author_name: '熬夜冠军阿哲',
     author_badge: '全栈开发 · 多届黑客松获奖选手',
-    source_url: 'https://www.zhihu.com/question/660000005/answer/350000005',
+    source_url: '',
     active_readers_count: 1120,
     paragraphs: [
       {

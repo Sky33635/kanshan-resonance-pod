@@ -22,9 +22,16 @@ export interface KanshanAssetSpec {
 export const FSM_TIMINGS = {
   GREETING_MS: 2500,
   SLEEPY_IDLE_MS: 180_000,
+  SLEEPY_MANUAL_MIN_MS: 60_000,
+  SLEEPY_MANUAL_MAX_MS: 180_000,
   CONFUSED_MS: 800,
   DRIBBLING_MS: 3000,
 } as const;
+
+export function getRandomSleepyDurationMs(): number {
+  const span = FSM_TIMINGS.SLEEPY_MANUAL_MAX_MS - FSM_TIMINGS.SLEEPY_MANUAL_MIN_MS;
+  return FSM_TIMINGS.SLEEPY_MANUAL_MIN_MS + Math.floor(Math.random() * (span + 1));
+}
 
 export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   GREETING: {

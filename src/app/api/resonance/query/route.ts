@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  adjustParagraphSignal,
   getArticleWithParagraphs,
   getCapsulesByParagraph,
   getParagraphById,
-  incrementParagraphSignal,
   type SignalType,
 } from '@/lib/db';
 import { resolveViewpointForParagraph } from '@/lib/zhihu';
@@ -14,10 +14,18 @@ async function handleQuery(params: {
   paragraphId: string;
   signalType?: string;
   incrementSignal?: boolean;
+  signalDelta?: number;
   forceDeepZhida?: boolean;
   demoMode?: boolean;
 }) {
-  const { paragraphId, signalType, incrementSignal, forceDeepZhida, demoMode } = params;
+  const {
+    paragraphId,
+    signalType,
+    incrementSignal,
+    signalDelta,
+    forceDeepZhida,
+    demoMode,
+  } = params;
 
   if (!paragraphId) {
     return NextResponse.json({ error: '缺少必要参数 paragraphId' }, { status: 400 });
@@ -28,8 +36,23 @@ async function handleQuery(params: {
     return NextResponse.json({ error: '未找到对应的段落指纹锚点' }, { status: 404 });
   }
 
-  if (incrementSignal && signalType && VALID_SIGNALS.includes(signalType as SignalType)) {
-    const updated = incrementParagraphSignal(paragraphId, signalType as SignalType);
+  const effectiveDelta: 1 | -1 | 0 =
+    signalDelta === 1 || signalDelta === -1
+      ? signalDelta
+      : incrementSignal
+        ? 1
+        : 0;
+
+  if (
+    effectiveDelta !== 0 &&
+    signalType &&
+    VALID_SIGNALS.includes(signalType as SignalType)
+  ) {
+    const updated = adjustParagraphSignal(
+      paragraphId,
+      signalType as SignalType,
+      effectiveDelta
+    );
     if (updated) {
       paragraph = updated;
     }
@@ -59,6 +82,7 @@ export async function POST(req: NextRequest) {
       paragraphId?: string;
       signalType?: string;
       incrementSignal?: boolean;
+      signalDelta?: number;
       forceDeepZhida?: boolean;
       demoMode?: boolean;
     };
@@ -67,6 +91,7 @@ export async function POST(req: NextRequest) {
       paragraphId: body.paragraphId?.trim() || '',
       signalType: body.signalType,
       incrementSignal: body.incrementSignal,
+      signalDelta: body.signalDelta,
       forceDeepZhida: body.forceDeepZhida,
       demoMode: body.demoMode,
     });
@@ -84,10 +109,13 @@ export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
     const demoParam = sp.get('demoMode');
+    const deltaParam = sp.get('signalDelta');
     return await handleQuery({
       paragraphId: sp.get('paragraphId')?.trim() || '',
       signalType: sp.get('signalType') || undefined,
       incrementSignal: sp.get('incrementSignal') === 'true',
+      signalDelta:
+        deltaParam === '1' ? 1 : deltaParam === '-1' ? -1 : undefined,
       forceDeepZhida: sp.get('forceDeepZhida') === 'true',
       demoMode: demoParam === null ? undefined : demoParam === 'true',
     });

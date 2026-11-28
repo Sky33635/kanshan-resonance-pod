@@ -17,16 +17,57 @@ interface ArticleReaderProps {
   paragraphs: ParagraphRecord[];
   activeParagraphId: string | null;
   litParagraphIds: string[];
-  onTriggerSignal: (paragraph: ParagraphRecord, signalType: SignalType) => void;
+  userSignals: Record<string, SignalType[]>;
+  onSelectParagraph: (paragraph: ParagraphRecord) => void;
+  onToggleSignal: (paragraph: ParagraphRecord, signalType: SignalType) => void;
   onOpenShareModal: () => void;
 }
+
+const SIGNAL_BUTTONS: Array<{
+  type: SignalType;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  activeClass: string;
+  idleClass: string;
+  countKey: 'resonance_count' | 'confused_count' | 'debate_count';
+}> = [
+  {
+    type: 'resonance',
+    label: '共鸣',
+    Icon: Flame,
+    activeClass: 'border-rose-500 bg-rose-500 text-white shadow-xs',
+    idleClass:
+      'border-slate-200/90 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600',
+    countKey: 'resonance_count',
+  },
+  {
+    type: 'confused',
+    label: '疑惑',
+    Icon: HelpCircle,
+    activeClass: 'border-amber-500 bg-amber-500 text-white shadow-xs',
+    idleClass:
+      'border-slate-200/90 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700',
+    countKey: 'confused_count',
+  },
+  {
+    type: 'debate',
+    label: '杠一下',
+    Icon: MessageSquareWarning,
+    activeClass: 'border-indigo-500 bg-indigo-500 text-white shadow-xs',
+    idleClass:
+      'border-slate-200/90 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700',
+    countKey: 'debate_count',
+  },
+];
 
 export default function ArticleReader({
   article,
   paragraphs,
   activeParagraphId,
   litParagraphIds,
-  onTriggerSignal,
+  userSignals,
+  onSelectParagraph,
+  onToggleSignal,
   onOpenShareModal,
 }: ArticleReaderProps) {
   if (!article) {
@@ -60,17 +101,6 @@ export default function ArticleReader({
             <Users className="h-3 w-3 text-[#0066FF]" />
             {article.active_readers_count.toLocaleString()} 位知友已留下一束同频信号
           </span>
-          {article.source_url && (
-            <a
-              href={article.source_url}
-              target="_blank"
-              rel="noreferrer"
-              className="ml-auto inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-[#0066FF]"
-            >
-              知乎原文
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          )}
         </div>
 
         <h1 className="text-2xl font-bold leading-snug tracking-tight text-slate-900 sm:text-[26px]">
@@ -88,92 +118,108 @@ export default function ArticleReader({
         </div>
       </header>
 
-      {/* Paragraph Stream with Floating Signal Lamps */}
+      {/* Continuous Paragraph Stream with Left Signal Rail */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-8">
         <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
           <p className="text-xs font-medium text-slate-500">
-            点击任意段落旁的信号灯（共鸣 / 疑惑 / 杠一下），看山将为你打捞同段落时空胶囊与正反观点对照
+            点击段落左侧的「共鸣 / 疑惑 / 杠一下」（每人每项限点一次，再点取消），即可在右侧打捞同频批注与站内高赞观点
           </p>
-          <span className="hidden text-xs text-slate-400 sm:inline">
+          <span className="hidden shrink-0 text-xs text-slate-400 sm:inline">
             共 {paragraphs.length} 段
           </span>
         </div>
 
-        <div className="space-y-5">
+        <div className="space-y-3">
           {paragraphs.map((paragraph, idx) => {
             const isActive = paragraph.id === activeParagraphId;
-            const isLit = litParagraphIds.includes(paragraph.id);
+            const toggledSignals = userSignals[paragraph.id] ?? [];
+            const isLit = toggledSignals.length > 0 || litParagraphIds.includes(paragraph.id);
 
             return (
               <section
                 key={paragraph.id}
-                onClick={() => onTriggerSignal(paragraph, 'resonance')}
-                className={`group relative cursor-pointer rounded-xl border p-4 transition-all duration-200 sm:p-5 ${
+                onClick={() => onSelectParagraph(paragraph)}
+                className={`group flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3.5 transition-all duration-150 sm:gap-4 sm:px-4 ${
                   isActive
-                    ? 'border-[#0066FF]/45 bg-[#EBF3FF]/45 shadow-sm ring-2 ring-[#0066FF]/10'
+                    ? 'border-[#0066FF]/40 bg-[#EBF3FF]/35 shadow-2xs'
                     : isLit
-                      ? 'border-blue-200/70 bg-blue-50/25 hover:border-[#0066FF]/35'
-                      : 'border-transparent bg-slate-50/60 hover:border-slate-200 hover:bg-white hover:shadow-sm'
+                      ? 'border-blue-100 bg-blue-50/20 hover:border-[#0066FF]/30'
+                      : 'border-transparent hover:border-slate-200/70 hover:bg-slate-50/60'
                 }`}
               >
-                {isLit && (
-                  <div className="mb-2 flex justify-end">
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                      已点亮
-                    </span>
-                  </div>
-                )}
-
-                <p className="text-[16px] leading-[1.85] text-slate-800">{paragraph.content}</p>
-
-                {/* Signal Lamp Action Bar */}
+                {/* Left Vertical Signal Lamp Rail */}
                 <div
-                  className={`mt-4 flex flex-wrap items-center gap-2 transition-opacity duration-150 ${
-                    isActive
-                      ? 'opacity-100'
-                      : 'opacity-85 group-hover:opacity-100'
-                  }`}
+                  className="flex w-[86px] shrink-0 flex-col gap-1.5 pt-0.5 sm:w-[96px]"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onTriggerSignal(paragraph, 'resonance')}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 shadow-2xs transition hover:border-rose-300 hover:bg-rose-50 active:scale-95"
-                  >
-                    <Flame className="h-3.5 w-3.5" />
-                    共鸣
-                    <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[11px] font-semibold text-rose-700">
-                      {paragraph.resonance_count}
-                    </span>
-                  </button>
+                  {SIGNAL_BUTTONS.map(({ type, label, Icon, activeClass, idleClass, countKey }) => {
+                    const isSelected = toggledSignals.includes(type);
+                    const count = paragraph[countKey];
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => onToggleSignal(paragraph, type)}
+                        title={isSelected ? '已点击，再次点击取消' : `点亮「${label}」`}
+                        className={`flex w-full items-center justify-between rounded-lg border px-2 py-1 text-[11px] font-medium transition active:scale-95 ${
+                          isSelected ? activeClass : idleClass
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          <Icon className="h-3 w-3 shrink-0" />
+                          {label}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold tabular-nums ${
+                            isSelected ? 'text-white/95' : 'text-slate-400'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onTriggerSignal(paragraph, 'confused')}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 shadow-2xs transition hover:border-amber-300 hover:bg-amber-50 active:scale-95"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" />
-                    疑惑
-                    <span className="rounded-full bg-amber-50 px-1.5 py-0.2 text-[11px] font-semibold text-amber-800">
-                      {paragraph.confused_count}
+                {/* Right Continuous Paragraph Body */}
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-400">
+                      第 {idx + 1} 段
                     </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onTriggerSignal(paragraph, 'debate')}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50 active:scale-95"
-                  >
-                    <MessageSquareWarning className="h-3.5 w-3.5" />
-                    杠一下
-                    <span className="rounded-full bg-indigo-50 px-1.5 py-0.2 text-[11px] font-semibold text-indigo-800">
-                      {paragraph.debate_count}
-                    </span>
-                  </button>
+                    {isLit && (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                        已点亮
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[16px] leading-[1.85] text-slate-800">{paragraph.content}</p>
                 </div>
               </section>
             );
           })}
+        </div>
+
+        {/* Bottom Original Zhihu Link Bar */}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
+          {article.source_url ? (
+            <>
+              <span>本文精读内容来自知乎原帖</span>
+              <a
+                href={article.source_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-[#0066FF] transition hover:underline"
+              >
+                前往查看知乎原文：{article.source_url}
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            </>
+          ) : (
+            <span>
+              当前为离线演示示例长文；通过右上角「解析新文章」导入真实知乎帖子后，原文链接将显示于此处。
+            </span>
+          )}
         </div>
       </div>
 

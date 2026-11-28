@@ -275,9 +275,10 @@ export function upsertArticleWithParagraphs(input: {
   return getArticleWithParagraphs(input.id)!;
 }
 
-export function incrementParagraphSignal(
+export function adjustParagraphSignal(
   paragraphId: string,
-  signalType: SignalType
+  signalType: SignalType,
+  delta: 1 | -1
 ): ParagraphRecord | null {
   const db = getDb();
   const columnMap: Record<SignalType, string> = {
@@ -289,11 +290,18 @@ export function incrementParagraphSignal(
   if (!column) return null;
 
   const info = db
-    .prepare(`UPDATE paragraphs SET ${column} = ${column} + 1 WHERE id = ?`)
-    .run(paragraphId);
+    .prepare(`UPDATE paragraphs SET ${column} = MAX(0, ${column} + ?) WHERE id = ?`)
+    .run(delta, paragraphId);
 
   if (info.changes === 0) return null;
   return getParagraphById(paragraphId);
+}
+
+export function incrementParagraphSignal(
+  paragraphId: string,
+  signalType: SignalType
+): ParagraphRecord | null {
+  return adjustParagraphSignal(paragraphId, signalType, 1);
 }
 
 export function getCapsulesByParagraph(paragraphId: string, limit = 30): TimeCapsuleRecord[] {

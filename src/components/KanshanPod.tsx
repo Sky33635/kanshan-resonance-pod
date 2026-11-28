@@ -5,11 +5,12 @@ import {
   AlertTriangle,
   BadgeCheck,
   Clock,
+  ExternalLink,
   Flame,
   HelpCircle,
+  MessageSquareQuote,
   MessageSquareWarning,
   Moon,
-  Scale,
   Send,
   Sparkles,
   Zap,
@@ -22,6 +23,7 @@ interface KanshanPodProps {
   kanshanState: KanshanState;
   bubbleText: string;
   activeParagraph: ParagraphRecord | null;
+  articleSourceUrl?: string;
   capsules: TimeCapsuleRecord[];
   viewpoint: ResolvedViewpointResponse | null;
   isQuerying: boolean;
@@ -70,6 +72,7 @@ export default function KanshanPod({
   kanshanState,
   bubbleText,
   activeParagraph,
+  articleSourceUrl,
   capsules,
   viewpoint,
   isQuerying,
@@ -138,7 +141,7 @@ export default function KanshanPod({
           <button
             type="button"
             onClick={kanshanState === 'SLEEPY' ? onWakeFromSleepy : onTriggerSleepyPreview}
-            title="快捷键 Alt+S 预览看山打盹状态"
+            title="快捷键 Alt+S 让看山打个盹（持续 1~3 分钟）"
             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-500 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700"
           >
             <Moon className="h-3 w-3" />
@@ -179,7 +182,7 @@ export default function KanshanPod({
             <Sparkles className="mx-auto mb-2 h-8 w-8 text-[#0066FF]/40" />
             <p className="text-sm font-medium text-slate-700">尚未选中段落</p>
             <p className="mt-1 text-xs text-slate-400">
-              点击左侧任意段落的「共鸣 / 疑惑 / 杠一下」信号灯，打捞跨时空知友批注。
+              点击左侧任意段落旁的「共鸣 / 疑惑 / 杠一下」，即可打捞跨时空知友批注与站内高赞观点。
             </p>
           </div>
         ) : (
@@ -187,7 +190,7 @@ export default function KanshanPod({
             {/* Active Paragraph Excerpt */}
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
               <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-400">
-                <span>当前共振段落 #{activeParagraph.seq_index + 1}</span>
+                <span>当前共振段落：第 {activeParagraph.seq_index + 1} 段</span>
                 <span>{capsules.length} 只时间胶囊</span>
               </div>
               <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
@@ -307,12 +310,12 @@ export default function KanshanPod({
               </form>
             </section>
 
-            {/* Lower Drawer: Zhihu Viewpoint Contrast Card */}
+            {/* Lower Drawer: 站内高赞观点 */}
             <section className="space-y-2.5 border-t border-slate-100 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <Scale className="h-3.5 w-3.5 text-[#0066FF]" />
-                  站内高赞观点正反对照
+                  <MessageSquareQuote className="h-3.5 w-3.5 text-[#0066FF]" />
+                  站内高赞观点
                 </h3>
                 {viewpoint && (
                   <span
@@ -344,26 +347,48 @@ export default function KanshanPod({
 
               {viewpoint && (
                 <div className="grid grid-cols-1 gap-2.5">
-                  <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3">
-                    <div className="mb-1 text-[11px] font-bold text-emerald-800">
-                      正方 / 补充金句
+                  <div className="rounded-xl border border-blue-200/70 bg-[#EBF3FF]/45 p-3">
+                    <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#0066FF]">
+                      <span>知乎高赞观点 #1</span>
+                      {articleSourceUrl && (
+                        <a
+                          href={articleSourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-normal text-slate-400 hover:text-[#0066FF]"
+                        >
+                          原帖出处
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      )}
                     </div>
                     <p className="text-xs leading-relaxed text-slate-700">
                       “{viewpoint.support_quote}”
                     </p>
-                    <div className="mt-1.5 text-right text-[11px] font-medium text-emerald-700">
+                    <div className="mt-1.5 text-right text-[11px] font-medium text-slate-600">
                       —— {viewpoint.support_author}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3">
-                    <div className="mb-1 text-[11px] font-bold text-indigo-800">
-                      反方 / 反思金句
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+                    <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-700">
+                      <span>知乎高赞观点 #2</span>
+                      {articleSourceUrl && (
+                        <a
+                          href={articleSourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-normal text-slate-400 hover:text-[#0066FF]"
+                        >
+                          原帖出处
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      )}
                     </div>
                     <p className="text-xs leading-relaxed text-slate-700">
                       “{viewpoint.counter_quote}”
                     </p>
-                    <div className="mt-1.5 text-right text-[11px] font-medium text-indigo-700">
+                    <div className="mt-1.5 text-right text-[11px] font-medium text-slate-600">
                       —— {viewpoint.counter_author}
                     </div>
                   </div>

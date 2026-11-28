@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   BookMarked,
@@ -22,6 +22,7 @@ import type {
 import {
   FSM_TIMINGS,
   getGreetingBubble,
+  getRandomSleepyDurationMs,
   getResonanceResultBubble,
   getSignalReceivedBubble,
   KANSHAN_ASSETS,
@@ -35,12 +36,14 @@ interface AuthStatus {
   oauthConfigured: boolean;
 }
 
+const USER_SIGNALS_STORAGE_KEY = 'kanshan_user_signals_v1';
+
 export default function HomePage() {
   const [articles, setArticles] = useState<ArticleRecord[]>([]);
   const [currentArticle, setCurrentArticle] = useState<ArticleRecord | null>(null);
   const [paragraphs, setParagraphs] = useState<ParagraphRecord[]>([]);
   const [activeParagraph, setActiveParagraph] = useState<ParagraphRecord | null>(null);
-  const [litParagraphIds, setLitParagraphIds] = useState<string[]>([]);
+  const [userSignals, setUserSignals] = useState<Record<string, SignalType[]>>({});
   const [capsules, setCapsules] = useState<TimeCapsuleRecord[]>([]);
   const [viewpoint, setViewpoint] = useState<ResolvedViewpointResponse | null>(null);
   const [isQuerying, setIsQuerying] = useState(false);
@@ -57,11 +60,35 @@ export default function HomePage() {
 
   const fsmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sleepyWakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const kanshanStateRef = useRef<KanshanState>(kanshanState);
 
   useEffect(() => {
     kanshanStateRef.current = kanshanState;
   }, [kanshanState]);
+
+  // Load persisted per-user signal toggles from localStorage
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(USER_SIGNALS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, SignalType[]>;
+        if (parsed && typeof parsed === 'object') {
+          setUserSignals(parsed);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const persistUserSignals = useCallback((next: Record<string, SignalType[]>) => {
+    try {
+      window.localStorage.setItem(USER_SIGNALS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const clearFsmTimer = useCallback(() => {
     if (fsmTimerRef.current) {
@@ -70,9 +97,54 @@ export default function HomePage() {
     }
   }, []);
 
+  const clearSleepyWakeTimer = useCallback(() => {
+    if (sleepyWakeTimerRef.current) {
+      clearTimeout(sleepyWakeTimerRef.current);
+      sleepyWakeTimerRef.current = null;
+    }
+  }, []);
+
+  const resetSleepyTimer = useCallback(() => {
+    if (sleepyTimerRef.current) {
+      clearTimeout(sleepyTimerRef.current);
+    }
+    sleepyTimerRef.current = setTimeout(() => {
+      if (kanshanStateRef.current === 'IDLE') {
+        clearSleepyWakeTimer();
+        setKanshanState('SLEEPY');
+        setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+      }
+    }, FSM_TIMINGS.SLEEPY_IDLE_MS);
+  }, [clearSleepyWakeTimer]);
+
+  const enterSleepyMode = useCallback(() => {
+    clearFsmTimer();
+    clearSleepyWakeTimer();
+    const durationMs = getRandomSleepyDurationMs();
+    setKanshanState('SLEEPY');
+    setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+    sleepyWakeTimerRef.current = setTimeout(() => {
+      if (kanshanStateRef.current === 'SLEEPY') {
+        setKanshanState('IDLE');
+        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+        resetSleepyTimer();
+      }
+    }, durationMs);
+  }, [clearFsmTimer, clearSleepyWakeTimer, resetSleepyTimer]);
+
+  const wakeFromSleepy = useCallback(() => {
+    clearSleepyWakeTimer();
+    if (kanshanStateRef.current === 'SLEEPY') {
+      setKanshanState('IDLE');
+      setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+    }
+    resetSleepyTimer();
+  }, [clearSleepyWakeTimer, resetSleepyTimer]);
+
   const triggerGreeting = useCallback(
     (readersCount: number) => {
       clearFsmTimer();
+      clearSleepyWakeTimer();
       setKanshanState('GREETING');
       setBubbleText(getGreetingBubble(readersCount));
       fsmTimerRef.current = setTimeout(() => {
@@ -80,61 +152,38 @@ export default function HomePage() {
         setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
       }, FSM_TIMINGS.GREETING_MS);
     },
-    [clearFsmTimer]
+    [clearFsmTimer, clearSleepyWakeTimer]
   );
 
-  // Sleepy inactivity timer (180s) + Alt+S shortcut
-  const resetSleepyTimer = useCallback(() => {
-    if (sleepyTimerRef.current) {
-      clearTimeout(sleepyTimerRef.current);
-    }
-    sleepyTimerRef.current = setTimeout(() => {
-      if (kanshanStateRef.current === 'IDLE') {
-        setKanshanState('SLEEPY');
-        setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
-      }
-    }, FSM_TIMINGS.SLEEPY_IDLE_MS);
-  }, []);
-
-  const wakeFromSleepy = useCallback(() => {
-    if (kanshanStateRef.current === 'SLEEPY') {
-      setKanshanState('IDLE');
-      setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
-    }
-    resetSleepyTimer();
-  }, [resetSleepyTimer]);
-
+  // Inactivity timer + Alt+S (stays asleep 1-3 min; passive mousemove/scroll does NOT wake)
   useEffect(() => {
     resetSleepyTimer();
 
-    const handleActivity = () => {
-      if (kanshanStateRef.current === 'SLEEPY') {
-        setKanshanState('IDLE');
-        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+    const handlePassiveActivity = () => {
+      if (kanshanStateRef.current !== 'SLEEPY') {
+        resetSleepyTimer();
       }
-      resetSleepyTimer();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        clearFsmTimer();
-        setKanshanState('SLEEPY');
-        setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
+        enterSleepyMode();
       }
     };
 
-    window.addEventListener('mousemove', handleActivity, { passive: true });
-    window.addEventListener('scroll', handleActivity, { passive: true });
+    window.addEventListener('mousemove', handlePassiveActivity, { passive: true });
+    window.addEventListener('scroll', handlePassiveActivity, { passive: true });
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
       if (sleepyTimerRef.current) clearTimeout(sleepyTimerRef.current);
-      window.removeEventListener('mousemove', handleActivity);
-      window.removeEventListener('scroll', handleActivity);
+      clearSleepyWakeTimer();
+      window.removeEventListener('mousemove', handlePassiveActivity);
+      window.removeEventListener('scroll', handlePassiveActivity);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [clearFsmTimer, resetSleepyTimer]);
+  }, [clearSleepyWakeTimer, enterSleepyMode, resetSleepyTimer]);
 
   const loadArticleById = useCallback(
     async (articleId: string) => {
@@ -147,7 +196,6 @@ export default function HomePage() {
       setCurrentArticle(data.article);
       setParagraphs(data.paragraphs);
       setActiveParagraph(null);
-      setLitParagraphIds([]);
       setCapsules([]);
       setViewpoint(null);
       triggerGreeting(data.article.active_readers_count);
@@ -189,64 +237,114 @@ export default function HomePage() {
     return () => {
       mounted = false;
       clearFsmTimer();
+      clearSleepyWakeTimer();
     };
-  }, [clearFsmTimer, loadArticleById]);
+  }, [clearFsmTimer, clearSleepyWakeTimer, loadArticleById]);
 
-  async function handleTriggerSignal(
-    paragraph: ParagraphRecord,
-    signalType: SignalType,
-    forceDeepZhida = false
-  ) {
-    clearFsmTimer();
-    setActiveParagraph(paragraph);
-    setLitParagraphIds((prev) =>
-      prev.includes(paragraph.id) ? prev : [...prev, paragraph.id]
-    );
-    setIsQuerying(true);
-
-    // State 3: CONFUSED (0.8s) -> TYPING -> IDLE
-    setKanshanState('CONFUSED');
-    setBubbleText(getSignalReceivedBubble(signalType));
-
-    const fetchPromise = fetch('/api/resonance/query', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        paragraphId: paragraph.id,
+  const queryParagraphResonance = useCallback(
+    async (params: {
+      paragraph: ParagraphRecord;
+      signalType?: SignalType;
+      signalDelta?: 1 | -1;
+      forceDeepZhida?: boolean;
+      bubbleOnStart?: string;
+    }) => {
+      const {
+        paragraph,
         signalType,
-        incrementSignal: !forceDeepZhida,
-        forceDeepZhida,
-        demoMode,
-      }),
-    }).then(async (r) => {
-      if (!r.ok) throw new Error('QUERY_FAILED');
-      return (await r.json()) as {
-        paragraph: ParagraphRecord;
-        capsules: TimeCapsuleRecord[];
-        viewpoint: ResolvedViewpointResponse;
-      };
-    });
+        signalDelta,
+        forceDeepZhida = false,
+        bubbleOnStart,
+      } = params;
 
-    fsmTimerRef.current = setTimeout(async () => {
-      setKanshanState('TYPING');
-      setBubbleText(KANSHAN_ASSETS.TYPING.defaultBubble);
-      try {
-        const result = await fetchPromise;
-        setParagraphs((prev) =>
-          prev.map((p) => (p.id === result.paragraph.id ? result.paragraph : p))
-        );
-        setActiveParagraph(result.paragraph);
-        setCapsules(result.capsules);
-        setViewpoint(result.viewpoint);
-        setKanshanState('IDLE');
-        setBubbleText(getResonanceResultBubble(result.capsules.length));
-      } catch {
-        setKanshanState('IDLE');
-        setBubbleText('信号打捞遇到了一点小波动，再点一次试试看～');
-      } finally {
-        setIsQuerying(false);
-      }
-    }, FSM_TIMINGS.CONFUSED_MS);
+      clearFsmTimer();
+      clearSleepyWakeTimer();
+      resetSleepyTimer();
+      setActiveParagraph(paragraph);
+      setIsQuerying(true);
+
+      // State 3: CONFUSED (0.8s) -> TYPING -> IDLE
+      setKanshanState('CONFUSED');
+      setBubbleText(
+        bubbleOnStart ??
+          (signalDelta === -1
+            ? '好哒，已帮你收回刚才的那枚信号灯，看看大家的讨论吧～'
+            : getSignalReceivedBubble(signalType ?? 'resonance'))
+      );
+
+      const fetchPromise = fetch('/api/resonance/query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paragraphId: paragraph.id,
+          signalType,
+          signalDelta,
+          forceDeepZhida,
+          demoMode,
+        }),
+      }).then(async (r) => {
+        if (!r.ok) throw new Error('QUERY_FAILED');
+        return (await r.json()) as {
+          paragraph: ParagraphRecord;
+          capsules: TimeCapsuleRecord[];
+          viewpoint: ResolvedViewpointResponse;
+        };
+      });
+
+      fsmTimerRef.current = setTimeout(async () => {
+        setKanshanState('TYPING');
+        setBubbleText(KANSHAN_ASSETS.TYPING.defaultBubble);
+        try {
+          const result = await fetchPromise;
+          setParagraphs((prev) =>
+            prev.map((p) => (p.id === result.paragraph.id ? result.paragraph : p))
+          );
+          setActiveParagraph(result.paragraph);
+          setCapsules(result.capsules);
+          setViewpoint(result.viewpoint);
+          setKanshanState('IDLE');
+          setBubbleText(getResonanceResultBubble(result.capsules.length));
+        } catch {
+          setKanshanState('IDLE');
+          setBubbleText('信号打捞遇到了一点小波动，再点一次试试看～');
+        } finally {
+          setIsQuerying(false);
+        }
+      }, FSM_TIMINGS.CONFUSED_MS);
+    },
+    [clearFsmTimer, clearSleepyWakeTimer, demoMode, resetSleepyTimer]
+  );
+
+  function handleSelectParagraph(paragraph: ParagraphRecord) {
+    void queryParagraphResonance({
+      paragraph,
+      bubbleOnStart: '正在为你打开这一段的时间胶囊与站内高赞观点…',
+    });
+  }
+
+  function handleToggleSignal(paragraph: ParagraphRecord, signalType: SignalType) {
+    const existing = userSignals[paragraph.id] ?? [];
+    const alreadyLit = existing.includes(signalType);
+    const delta: 1 | -1 = alreadyLit ? -1 : 1;
+
+    const updatedSignalsForPara = alreadyLit
+      ? existing.filter((s) => s !== signalType)
+      : [...existing, signalType];
+
+    const nextMap = { ...userSignals };
+    if (updatedSignalsForPara.length === 0) {
+      delete nextMap[paragraph.id];
+    } else {
+      nextMap[paragraph.id] = updatedSignalsForPara;
+    }
+    setUserSignals(nextMap);
+    persistUserSignals(nextMap);
+
+    void queryParagraphResonance({
+      paragraph,
+      signalType,
+      signalDelta: delta,
+    });
   }
 
   async function handleCreateCapsule(
@@ -283,6 +381,8 @@ export default function HomePage() {
 
     // State 4: DRIBBLING (3s) -> IDLE
     clearFsmTimer();
+    clearSleepyWakeTimer();
+    resetSleepyTimer();
     setKanshanState('DRIBBLING');
     setBubbleText(KANSHAN_ASSETS.DRIBBLING.defaultBubble);
     fsmTimerRef.current = setTimeout(() => {
@@ -312,6 +412,14 @@ export default function HomePage() {
       data.error || '未配置知乎 OAuth 2.0 凭证，当前以匿名代号身份参与同频批注。'
     );
   }
+
+  const litParagraphIds = useMemo(
+    () =>
+      paragraphs
+        .filter((p) => (userSignals[p.id]?.length ?? 0) > 0)
+        .map((p) => p.id),
+    [paragraphs, userSignals]
+  );
 
   const highlightedParagraphs = paragraphs.filter((p) =>
     litParagraphIds.includes(p.id)
@@ -414,7 +522,9 @@ export default function HomePage() {
             paragraphs={paragraphs}
             activeParagraphId={activeParagraph?.id ?? null}
             litParagraphIds={litParagraphIds}
-            onTriggerSignal={(p, st) => void handleTriggerSignal(p, st, false)}
+            userSignals={userSignals}
+            onSelectParagraph={handleSelectParagraph}
+            onToggleSignal={handleToggleSignal}
             onOpenShareModal={() => setIsShareOpen(true)}
           />
         </div>
@@ -424,20 +534,21 @@ export default function HomePage() {
             kanshanState={kanshanState}
             bubbleText={bubbleText}
             activeParagraph={activeParagraph}
+            articleSourceUrl={currentArticle?.source_url}
             capsules={capsules}
             viewpoint={viewpoint}
             isQuerying={isQuerying}
             demoMode={demoMode}
-            onTriggerSleepyPreview={() => {
-              clearFsmTimer();
-              setKanshanState('SLEEPY');
-              setBubbleText(KANSHAN_ASSETS.SLEEPY.defaultBubble);
-            }}
+            onTriggerSleepyPreview={enterSleepyMode}
             onWakeFromSleepy={wakeFromSleepy}
             onCreateCapsule={handleCreateCapsule}
             onDeepZhida={() => {
               if (activeParagraph) {
-                void handleTriggerSignal(activeParagraph, 'debate', true);
+                void queryParagraphResonance({
+                  paragraph: activeParagraph,
+                  signalType: 'debate',
+                  forceDeepZhida: true,
+                });
               }
             }}
           />
@@ -481,7 +592,6 @@ export default function HomePage() {
           setCurrentArticle(article);
           setParagraphs(parsedParagraphs);
           setActiveParagraph(null);
-          setLitParagraphIds([]);
           setCapsules([]);
           setViewpoint(null);
           triggerGreeting(article.active_readers_count);
