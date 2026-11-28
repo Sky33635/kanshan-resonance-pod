@@ -7,6 +7,7 @@ import {
   upsertArticleWithParagraphs,
   upsertViewpointCache,
   type SignalType,
+  type SourceTier,
 } from '../src/lib/db';
 
 interface SeedCapsuleInput {
@@ -25,6 +26,7 @@ interface SeedParagraphInput {
   support_author: string;
   counter_quote: string;
   counter_author: string;
+  source_tier?: SourceTier;
   capsules: SeedCapsuleInput[];
 }
 
@@ -930,7 +932,22 @@ function main(): void {
   let totalCapsulesAdded = 0;
   let totalViewpoints = 0;
 
-  for (const articleInput of SEED_ARTICLES) {
+  const realJsonPath = path.resolve(process.cwd(), 'scripts', 'real_zhihu_articles.json');
+  let articlesToSeed: SeedArticleInput[] = SEED_ARTICLES;
+  if (fs.existsSync(realJsonPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(realJsonPath, 'utf8')) as SeedArticleInput[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        articlesToSeed = parsed;
+        db.exec(`DELETE FROM articles WHERE id LIKE 'zhihu_demo_%';`);
+        console.log(`[seed] 检测到真实知乎原帖数据 (${parsed.length} 篇)，已切换为真实知乎数据预热！`);
+      }
+    } catch {
+      console.warn('[seed] 读取 real_zhihu_articles.json 失败，回退内置示范数据');
+    }
+  }
+
+  for (const articleInput of articlesToSeed) {
     const existingCountRow = db
       .prepare(
         `SELECT COUNT(tc.id) as cnt
@@ -966,7 +983,7 @@ function main(): void {
         supportAuthor: pInput.support_author,
         counterQuote: pInput.counter_quote,
         counterAuthor: pInput.counter_author,
-        sourceTier: 'prewarmed',
+        sourceTier: pInput.source_tier ?? 'prewarmed',
       });
       totalViewpoints += 1;
 

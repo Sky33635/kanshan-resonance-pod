@@ -8,13 +8,41 @@ import {
   upsertArticleWithParagraphs,
   upsertViewpointCache,
   type SignalType,
+  type SourceTier,
 } from '../src/lib/db';
 import {
+  fetchZhihuQuota,
   getZhihuAccessSecret,
   searchZhihuContent,
   stripEmTags,
   type ZhihuSearchItem,
 } from '../src/lib/zhihu';
+
+export interface RealZhihuSeedArticle {
+  id: string;
+  title: string;
+  author_name: string;
+  author_badge: string;
+  source_url: string;
+  active_readers_count: number;
+  paragraphs: Array<{
+    content: string;
+    resonance_count: number;
+    confused_count: number;
+    debate_count: number;
+    support_quote: string;
+    support_author: string;
+    counter_quote: string;
+    counter_author: string;
+    source_tier: SourceTier;
+    capsules: Array<{
+      signal_type: SignalType;
+      content: string;
+      reader_alias: string;
+      is_verified_zhihu: boolean;
+    }>;
+  }>;
+}
 
 function loadEnvLocalIfPresent(): void {
   const envPath = path.resolve(process.cwd(), '.env.local');
@@ -38,7 +66,8 @@ const TOPICS = [
   '大城市 年轻人 孤独感',
   '算法推荐 信息茧房 独立思考',
   'AI 时代 读书 还有意义吗',
-  '人机交互 AI 陪伴 产品设计',
+  '为什么人越长大越孤独',
+  '人机交互 AI 陪伴 产品',
 ];
 
 function splitIntoReadableParagraphs(text: string): string[] {
@@ -52,7 +81,6 @@ function splitIntoReadableParagraphs(text: string): string[] {
     return rawLines.slice(0, 6);
   }
 
-  // If the Zhihu search snippet has fewer newline breaks, split by Chinese sentence boundaries
   const sentences = clean
     .split(/(?<=[。！？])/)
     .map((s) => normalizeParagraphText(s))
@@ -62,7 +90,7 @@ function splitIntoReadableParagraphs(text: string): string[] {
   let buf = '';
   for (const s of sentences) {
     buf += s;
-    if (buf.length >= 70) {
+    if (buf.length >= 75) {
       grouped.push(buf);
       buf = '';
     }
@@ -78,43 +106,53 @@ function pickBestCandidate(
   items: ZhihuSearchItem[],
   usedIds: Set<string>
 ): ZhihuSearchItem | null {
-  const candidates = items
+  const valid = items
     .filter((item) => item.ContentID && !usedIds.has(item.ContentID))
-    .filter((item) => item.Url && item.ContentText && item.ContentText.length >= 120)
-    .sort((a, b) => (b.VoteUpCount || 0) - (a.VoteUpCount || 0));
+    .filter((item) => item.Url && item.Url.includes('zhihu.com'))
+    .filter((item) => item.ContentText && item.ContentText.length >= 260);
 
-  return candidates[0] ?? items.find((i) => i.ContentID && !usedIds.has(i.ContentID)) ?? null;
+  // Prefer posts with >= 2 real CommentInfoList comments, then higher VoteUpCount
+  const ranked = valid.sort((a, b) => {
+    const aHasComments = (a.CommentInfoList?.length ?? 0) >= 2 ? 1 : 0;
+    const bHasComments = (b.CommentInfoList?.length ?? 0) >= 2 ? 1 : 0;
+    if (aHasComments !== bHasComments) return bHasComments - aHasComments;
+    return (b.VoteUpCount || 0) - (a.VoteUpCount || 0);
+  });
+
+  return (
+    ranked[0] ??
+    items.find((i) => i.ContentID && !usedIds.has(i.ContentID) && i.Url && i.ContentText) ??
+    null
+  );
 }
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main(): Promise<void> {
   loadEnvLocalIfPresent();
   const accessSecret = getZhihuAccessSecret();
 
   if (!accessSecret) {
-    console.error('================================================');
-    console.error('[sync:zhihu] 未检测到 ZHIHU_ACCESS_SECRET（或 ZHIHU_API_KEY）！');
-    console.error('请先打开 https://developer.zhihu.com/profile 登录并申请 Access Secret，');
-    console.error('然后将其写入 .env.local 后再运行本脚本。');
-    console.error('================================================');
+    console.error('[sync:zhihu] 未检测到 ZHIHU_ACCESS_SECRET（或 ZHIHU_API_KEY）。');
     process.exit(1);
   }
 
-  const db = getDb();
-  const usedIds = new Set<string>();
-  const syncedArticles: Array<{
-    id: string;
-    title: string;
-    author: string;
-    url: string;
-    paragraphsCount: number;
-    commentsCount: number;
-  }> = [];
+  console.log('[sync:zhihu] 正在校验开放平台凭证与今日额度...');
+  const quotas = await fetchZhihuQuota(['zhihu_search', 'hot_list', 'zhida_openai'], accessSecret);
+  for (const q of quotas) {
+    console.log(
+      `  - ${q.APIName} (${q.APIID}): 剩余 ${q.RemainingQuota} / ${q.TotalQuota}`
+    );
+  }
 
-  // Remove synthetic offline demo articles so only real Zhihu posts remain
-  db.exec(`DELETE FROM articles WHERE id LIKE 'zhihu_demo_%';`);
+  const usedIds = new Set<string>();
+  const realArticles: RealZhihuSeedArticle[] = [];
 
   for (const topic of TOPICS) {
-    const items = await searchZhihuContent(topic, 8, accessSecret);
+    if (realArticles.length >= 5) break;
+
+    await sleep(1500);
+    const items = await searchZhihuContent(topic, 10, accessSecret);
     const chosen = pickBestCandidate(items, usedIds);
     if (!chosen) {
       console.warn(`[sync:zhihu] 主题「${topic}」未检索到合适长文，跳过`);
@@ -123,30 +161,8 @@ async function main(): Promise<void> {
     usedIds.add(chosen.ContentID);
 
     const articleId = `zhihu_real_${chosen.ContentID}`;
-    const paragraphs = splitIntoReadableParagraphs(chosen.ContentText);
+    const paraTexts = splitIntoReadableParagraphs(chosen.ContentText);
 
-    const { paragraphs: savedParas } = upsertArticleWithParagraphs({
-      id: articleId,
-      title: chosen.Title || topic,
-      author_name: chosen.AuthorName || '知乎答主',
-      author_badge: chosen.AuthorBadgeText || `${chosen.VoteUpCount || 0} 赞同`,
-      source_url: chosen.Url,
-      is_prewarmed: 1,
-      active_readers_count: Math.max(10, chosen.VoteUpCount || 10),
-      paragraphs: paragraphs.map((content) => ({
-        content,
-        resonance_count: Math.max(1, Math.round((chosen.VoteUpCount || 20) / 10)),
-        confused_count: 0,
-        debate_count: 0,
-      })),
-    });
-
-    // Clear existing capsules for this article so re-running stays clean
-    for (const p of savedParas) {
-      db.prepare('DELETE FROM time_capsules WHERE paragraph_id = ?').run(p.id);
-    }
-
-    // Collect real comments from this post first, then real co-answers in the same search batch
     const postComments = (chosen.CommentInfoList ?? [])
       .map((c) => stripEmTags(c.Content || ''))
       .filter((c) => c.length >= 6);
@@ -154,74 +170,129 @@ async function main(): Promise<void> {
     const peerAnswers = items
       .filter((it) => it.ContentID !== chosen.ContentID && it.ContentText)
       .map((it) => ({
-        quote: stripEmTags(it.ContentText).slice(0, 120),
+        quote: stripEmTags(it.ContentText).slice(0, 125),
         author: `${it.AuthorName || '知乎答主'} · ${it.VoteUpCount || 0} 赞同`,
       }));
 
-    let seededCapsules = 0;
-    savedParas.forEach((para, idx) => {
-      const pid = computeParagraphId(articleId, para.content);
-
+    const paragraphs: RealZhihuSeedArticle['paragraphs'] = paraTexts.map((content, idx) => {
       const comment1 = postComments[idx % Math.max(1, postComments.length)];
       const comment2 = postComments[(idx + 1) % Math.max(1, postComments.length)];
 
       const quote1 =
-        comment1?.slice(0, 120) ||
+        comment1?.slice(0, 125) ||
         peerAnswers[0]?.quote ||
-        `原帖精选（${chosen.VoteUpCount} 赞同）：${para.content.slice(0, 100)}`;
+        `${paraTexts[0].slice(0, 110)}`;
       const author1 = comment1
-        ? `原帖评论区 · 来自《${chosen.Title.slice(0, 14)}》`
-        : peerAnswers[0]?.author || `${chosen.AuthorName} · 知乎原帖`;
+        ? `原帖评论区 · 来自《${chosen.Title.slice(0, 16)}》`
+        : peerAnswers[0]?.author || `${chosen.AuthorName || '知乎答主'} · 知乎原帖`;
 
       const quote2 =
-        (comment2 && comment2 !== comment1 ? comment2.slice(0, 120) : '') ||
+        (comment2 && comment2 !== comment1 ? comment2.slice(0, 125) : '') ||
         peerAnswers[1]?.quote ||
         peerAnswers[0]?.quote ||
-        `同题高赞补充：${chosen.Title.slice(0, 80)}`;
+        `原帖精选 · ${chosen.Title.slice(0, 80)}`;
       const author2 =
         comment2 && comment2 !== comment1
-          ? `原帖评论区 · 来自《${chosen.Title.slice(0, 14)}》`
+          ? `原帖评论区 · 来自《${chosen.Title.slice(0, 16)}》`
           : peerAnswers[1]?.author || peerAnswers[0]?.author || '知乎同题答主';
 
-      upsertViewpointCache({
-        paragraphId: pid,
-        supportQuote: quote1,
-        supportAuthor: author1,
-        counterQuote: quote2,
-        counterAuthor: author2,
-        sourceTier: 'zhihu_search',
-      });
-
+      const capsules: RealZhihuSeedArticle['paragraphs'][number]['capsules'] = [];
       if (postComments[idx]) {
-        const capText = Array.from(postComments[idx]).slice(0, 138).join('');
-        const signalType: SignalType = idx % 3 === 1 ? 'debate' : 'resonance';
-        createTimeCapsule({
-          paragraphId: pid,
-          signalType,
-          content: capText,
-          readerAlias: '原帖精选评论',
-          isVerifiedZhihu: true,
+        capsules.push({
+          signal_type: idx % 3 === 1 ? 'debate' : 'resonance',
+          content: Array.from(postComments[idx]).slice(0, 138).join(''),
+          reader_alias: '原帖精选评论',
+          is_verified_zhihu: true,
         });
-        seededCapsules += 1;
       }
+
+      return {
+        content,
+        resonance_count: Math.max(1, Math.round((chosen.VoteUpCount || 15) / (8 + idx))),
+        confused_count: 0,
+        debate_count: 0,
+        support_quote: quote1,
+        support_author: author1,
+        counter_quote: quote2,
+        counter_author: author2,
+        source_tier: 'zhihu_search',
+        capsules,
+      };
     });
 
-    syncedArticles.push({
+    realArticles.push({
       id: articleId,
-      title: chosen.Title,
-      author: chosen.AuthorName || '知乎答主',
-      url: chosen.Url,
-      paragraphsCount: savedParas.length,
-      commentsCount: seededCapsules,
+      title: chosen.Title || topic,
+      author_name: chosen.AuthorName || '知乎答主',
+      author_badge: chosen.AuthorBadgeText || `${chosen.VoteUpCount || 0} 赞同`,
+      source_url: chosen.Url,
+      active_readers_count: Math.max(10, chosen.VoteUpCount || 10),
+      paragraphs,
+    });
+  }
+
+  if (realArticles.length === 0) {
+    throw new Error('未能从知乎搜索接口获取到任何有效文章');
+  }
+
+  const outJsonPath = path.resolve(process.cwd(), 'scripts', 'real_zhihu_articles.json');
+  fs.writeFileSync(outJsonPath, JSON.stringify(realArticles, null, 2), 'utf8');
+
+  // Sync into local SQLite immediately
+  const db = getDb();
+  db.exec(`DELETE FROM articles WHERE id LIKE 'zhihu_demo_%';`);
+
+  for (const art of realArticles) {
+    const { paragraphs: savedParas } = upsertArticleWithParagraphs({
+      id: art.id,
+      title: art.title,
+      author_name: art.author_name,
+      author_badge: art.author_badge,
+      source_url: art.source_url,
+      is_prewarmed: 1,
+      active_readers_count: art.active_readers_count,
+      paragraphs: art.paragraphs.map((p) => ({
+        content: p.content,
+        resonance_count: p.resonance_count,
+        confused_count: p.confused_count,
+        debate_count: p.debate_count,
+      })),
+    });
+
+    for (const p of savedParas) {
+      db.prepare('DELETE FROM time_capsules WHERE paragraph_id = ?').run(p.id);
+    }
+
+    art.paragraphs.forEach((pInput) => {
+      const pid = computeParagraphId(art.id, pInput.content);
+      upsertViewpointCache({
+        paragraphId: pid,
+        supportQuote: pInput.support_quote,
+        supportAuthor: pInput.support_author,
+        counterQuote: pInput.counter_quote,
+        counterAuthor: pInput.counter_author,
+        sourceTier: pInput.source_tier,
+      });
+
+      for (const cap of pInput.capsules) {
+        createTimeCapsule({
+          paragraphId: pid,
+          signalType: cap.signal_type,
+          content: cap.content,
+          readerAlias: cap.reader_alias,
+          isVerifiedZhihu: cap.is_verified_zhihu,
+        });
+      }
     });
   }
 
   console.log('================================================');
-  console.log(`[sync:zhihu] 已同步 ${syncedArticles.length} 篇真实知乎原帖！`);
-  for (const a of syncedArticles) {
-    console.log(`- 《${a.title}》 (${a.author})`);
-    console.log(`  原文: ${a.url}`);
-    console.log(`  段落: ${a.paragraphsCount} | 原帖评论胶囊: ${a.commentsCount}`);
+  console.log(`[sync:zhihu] 成功写入 ${realArticles.length} 篇真实知乎原帖到 scripts/real_zhihu_articles.json 与本地数据库：`);
+  for (const a of realArticles) {
+    const capCount = a.paragraphs.reduce((acc, p) => acc + p.capsules.length, 0);
+    console.log(`- 《${a.title}》 (${a.author_name})`);
+    console.log(`  原文: ${a.source_url}`);
+    console.log(`  段落: ${a.paragraphs.length} | 原帖真实评论胶囊: ${capCount}`);
   }
   console.log('================================================');
 }
