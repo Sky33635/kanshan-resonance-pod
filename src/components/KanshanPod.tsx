@@ -166,14 +166,6 @@ export default function KanshanPod({
           />
         </div>
 
-        <div className="text-center">
-          <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-mono text-slate-500">
-            {useFallbackSvg
-              ? `预留 GIF 槽位: /assets/kanshan/${asset.gifFileName}（当前为占位图）`
-              : `已加载 3D 动效: /assets/kanshan/${asset.gifFileName}`}
-          </span>
-        </div>
-
         {/* Speech Bubble */}
         <div className="mt-3 rounded-xl border border-blue-100 bg-[#EBF3FF]/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
           {bubbleText}

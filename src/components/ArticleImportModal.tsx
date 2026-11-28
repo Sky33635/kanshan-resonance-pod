@@ -89,7 +89,7 @@ export default function ArticleImportModal({
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-[#0066FF]" />
-            <h2 className="text-lg font-bold text-slate-900">解析新长文并生成段落指纹</h2>
+            <h2 className="text-lg font-bold text-slate-900">导入新长文共读</h2>
           </div>
           <button
             type="button"
@@ -144,7 +144,7 @@ export default function ArticleImportModal({
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label className="text-xs font-medium text-slate-600">
-                文章正文（按空行自动切片并生成 SHA-256 段落指纹）
+                文章正文（按空行自动分段）
               </label>
               <button
                 type="button"
@@ -152,7 +152,7 @@ export default function ArticleImportModal({
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#0066FF] hover:underline"
               >
                 <Sparkles className="h-3 w-3" />
-                一键填入测试长文（触发 L2 实时拼装）
+                一键填入示范长文
               </button>
             </div>
             <textarea
@@ -183,7 +183,7 @@ export default function ArticleImportModal({
               disabled={isSubmitting}
               className="rounded-xl bg-[#0066FF] px-5 py-2 text-xs font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50"
             >
-              {isSubmitting ? '切片解析中…' : '生成段落指纹并入舱'}
+              {isSubmitting ? '导入中…' : '立即导入并开始共读'}
             </button>
           </div>
         </form>

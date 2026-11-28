@@ -54,7 +54,7 @@ export default function ArticleReader({
             }`}
           >
             <Sparkles className="h-3 w-3" />
-            {article.is_prewarmed ? '预热精选长文' : '实时指纹解析'}
+            {article.is_prewarmed ? '预热精选长文' : '自定义长文'}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
             <Users className="h-3 w-3 text-[#0066FF]" />
@@ -116,26 +116,13 @@ export default function ArticleReader({
                       : 'border-transparent bg-slate-50/60 hover:border-slate-200 hover:bg-white hover:shadow-sm'
                 }`}
               >
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
-                    <span
-                      className={`inline-block h-1.5 w-1.5 rounded-full ${
-                        isActive
-                          ? 'bg-[#0066FF]'
-                          : isLit
-                            ? 'bg-emerald-500'
-                            : 'bg-slate-300 group-hover:bg-[#0066FF]/60'
-                      }`}
-                    />
-                    段落 #{idx + 1} · 指纹 {paragraph.id.slice(-8)}
-                  </span>
-
-                  {isLit && (
+                {isLit && (
+                  <div className="mb-2 flex justify-end">
                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
                       已点亮
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 <p className="text-[16px] leading-[1.85] text-slate-800">{paragraph.content}</p>
 
