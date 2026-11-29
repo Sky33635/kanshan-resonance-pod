@@ -62,12 +62,11 @@ function loadEnvLocalIfPresent(): void {
 }
 
 const TOPICS = [
-  '深度阅读 碎片化阅读 思考',
-  '大城市 年轻人 孤独感',
-  '算法推荐 信息茧房 独立思考',
-  'AI 时代 读书 还有意义吗',
-  '为什么人越长大越孤独',
-  '人机交互 AI 陪伴 产品',
+  '有哪些让你瞬间清醒的道理',
+  '哪些瞬间让你觉得读书很有用',
+  '为什么很多人越长大越安静',
+  '有哪些温柔又治愈的瞬间',
+  '保持独立思考最重要的一点是什么',
 ];
 
 function splitIntoReadableParagraphs(text: string): string[] {
@@ -118,9 +117,33 @@ function splitIntoReadableParagraphs(text: string): string[] {
   return paragraphs.length > 0 ? paragraphs : [clean];
 }
 
-function isCompleteFullText(text: string): boolean {
+function isCompleteShortAnswer(text: string): boolean {
   const trimmed = stripEmTags(text).trim();
-  return !trimmed.endsWith('...') && !trimmed.endsWith('…');
+  const len = Array.from(trimmed).length;
+  if (len < 160 || len > 780) return false;
+  if (trimmed.endsWith('...') || trimmed.endsWith('…')) return false;
+  if (!/[。！？？”」)]$/.test(trimmed)) return false;
+
+  if (/^(\.\.\.|…|[2-9][\.、]|[二三四五六七八九十]+、)/.test(trimmed)) {
+    return false;
+  }
+  const continuationOpeners = [
+    '就是',
+    '但是',
+    '不过',
+    '而且',
+    '然后',
+    '于是',
+    '因此',
+    '所以',
+    '不满足于',
+    '这时候',
+    '否则',
+  ];
+  if (continuationOpeners.some((prefix) => trimmed.startsWith(prefix))) {
+    return false;
+  }
+  return true;
 }
 
 function pickBestCandidate(
@@ -130,21 +153,21 @@ function pickBestCandidate(
   const valid = items
     .filter((item) => item.ContentID && !usedIds.has(item.ContentID))
     .filter((item) => item.Url && item.Url.includes('zhihu.com'))
-    .filter((item) => item.ContentText && item.ContentText.length >= 260);
+    .filter((item) => item.ContentText && Array.from(stripEmTags(item.ContentText)).length >= 160);
 
-  // Strongly prefer complete non-truncated full text, readable length (300-4500), and >= 2 real comments
+  // Strongly prefer genuinely complete short answers (160-780 chars, clean start & end) + >= 2 real comments
   const ranked = valid.sort((a, b) => {
-    const aComplete = isCompleteFullText(a.ContentText) ? 1 : 0;
-    const bComplete = isCompleteFullText(b.ContentText) ? 1 : 0;
+    const aComplete = isCompleteShortAnswer(a.ContentText) ? 1 : 0;
+    const bComplete = isCompleteShortAnswer(b.ContentText) ? 1 : 0;
     if (aComplete !== bComplete) return bComplete - aComplete;
 
     const aHasComments = (a.CommentInfoList?.length ?? 0) >= 2 ? 1 : 0;
     const bHasComments = (b.CommentInfoList?.length ?? 0) >= 2 ? 1 : 0;
     if (aHasComments !== bHasComments) return bHasComments - aHasComments;
 
-    const aLenOk = a.ContentText.length >= 300 && a.ContentText.length <= 4500 ? 1 : 0;
-    const bLenOk = b.ContentText.length >= 300 && b.ContentText.length <= 4500 ? 1 : 0;
-    if (aLenOk !== bLenOk) return bLenOk - aLenOk;
+    const aShort = Array.from(stripEmTags(a.ContentText)).length <= 850 ? 1 : 0;
+    const bShort = Array.from(stripEmTags(b.ContentText)).length <= 850 ? 1 : 0;
+    if (aShort !== bShort) return bShort - aShort;
 
     return (b.VoteUpCount || 0) - (a.VoteUpCount || 0);
   });
