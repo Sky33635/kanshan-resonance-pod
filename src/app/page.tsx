@@ -236,7 +236,15 @@ export default function HomePage() {
         setRuntimeStatus(data.runtimeStatus);
         setDemoMode(data.runtimeStatus.defaultDemoFallback);
         if (data.articles.length > 0) {
-          await loadArticleById(data.articles[0].id);
+          const requestedArticleId = new URLSearchParams(window.location.search)
+            .get('article')
+            ?.trim();
+          const targetId =
+            requestedArticleId &&
+            data.articles.some((item) => item.id === requestedArticleId)
+              ? requestedArticleId
+              : data.articles[0].id;
+          await loadArticleById(targetId);
         }
       }
 

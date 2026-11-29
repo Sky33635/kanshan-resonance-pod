@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
+import QRCode from 'qrcode';
 import { Check, Copy, Download, Sparkles, X } from 'lucide-react';
 import type { ArticleRecord, ParagraphRecord } from '@/lib/db';
 import { KANSHAN_ASSETS } from '@/lib/fsm';
@@ -23,6 +24,28 @@ export default function ResonanceShareModal({
   const [idleGifFailed, setIdleGifFailed] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen || !article?.id) return;
+    let cancelled = false;
+    const shareUrl = `${window.location.origin}/?article=${encodeURIComponent(article.id)}`;
+    void QRCode.toDataURL(shareUrl, {
+      width: 160,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0F172A', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, article?.id]);
 
   if (!isOpen || !article) return null;
 
@@ -136,26 +159,19 @@ export default function ResonanceShareModal({
               </div>
             </div>
 
-            {/* Clean QR Code Placeholder */}
+            {/* Scannable QR Code linking to current article */}
             <div className="flex flex-col items-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-lg border border-slate-200 bg-white p-1">
-                <svg viewBox="0 0 36 36" className="h-full w-full text-slate-800">
-                  <rect x="2" y="2" width="10" height="10" fill="currentColor" />
-                  <rect x="4" y="4" width="6" height="6" fill="#FFFFFF" />
-                  <rect x="5.5" y="5.5" width="3" height="3" fill="currentColor" />
-                  <rect x="24" y="2" width="10" height="10" fill="currentColor" />
-                  <rect x="26" y="4" width="6" height="6" fill="#FFFFFF" />
-                  <rect x="27.5" y="5.5" width="3" height="3" fill="currentColor" />
-                  <rect x="2" y="24" width="10" height="10" fill="currentColor" />
-                  <rect x="4" y="26" width="6" height="6" fill="#FFFFFF" />
-                  <rect x="5.5" y="27.5" width="3" height="3" fill="currentColor" />
-                  <rect x="15" y="4" width="3" height="3" fill="currentColor" />
-                  <rect x="15" y="10" width="6" height="3" fill="currentColor" />
-                  <rect x="15" y="16" width="6" height="6" fill="#0066FF" />
-                  <rect x="24" y="16" width="4" height="4" fill="currentColor" />
-                  <rect x="28" y="22" width="6" height="6" fill="currentColor" />
-                  <rect x="16" y="26" width="8" height="4" fill="currentColor" />
-                </svg>
+              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-1">
+                {qrDataUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={qrDataUrl}
+                    alt="扫码同频阅读"
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <div className="h-full w-full animate-pulse rounded bg-slate-100" />
+                )}
               </div>
               <span className="mt-1 text-[9px] text-slate-400">扫码同频阅读</span>
             </div>
