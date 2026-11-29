@@ -113,7 +113,21 @@ export default function ArticleReader({
           {article.title}
         </h1>
 
-        <div className="mt-4 flex items-center gap-3 border-t border-slate-100 pt-4 sm:gap-4">
+        <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0066FF] to-sky-400 text-sm font-bold text-white shadow-sm">
+              {article.author_name.slice(0, 1)}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-slate-800">
+                {article.author_name}
+              </div>
+              <div className="truncate text-xs text-slate-500">
+                {article.author_badge || '知乎答主'}
+              </div>
+            </div>
+          </div>
+
           <div className="flex w-[86px] shrink-0 items-center sm:w-[96px]">
             <button
               type="button"
@@ -137,20 +151,6 @@ export default function ArticleReader({
                 </>
               )}
             </button>
-          </div>
-
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0066FF] to-sky-400 text-sm font-bold text-white shadow-sm">
-              {article.author_name.slice(0, 1)}
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-slate-800">
-                {article.author_name}
-              </div>
-              <div className="truncate text-xs text-slate-500">
-                {article.author_badge || '知乎答主'}
-              </div>
-            </div>
           </div>
         </div>
       </header>
