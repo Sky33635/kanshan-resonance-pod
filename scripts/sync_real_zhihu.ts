@@ -72,34 +72,55 @@ const TOPICS = [
 
 function splitIntoReadableParagraphs(text: string): string[] {
   const clean = stripEmTags(text);
+  if (!clean) return [];
+
   const rawLines = clean
     .split(/\r?\n+/)
     .map((l) => normalizeParagraphText(l))
-    .filter((l) => l.length >= 20);
-
-  if (rawLines.length >= 3) {
-    return rawLines.slice(0, 6);
-  }
-
-  const sentences = clean
-    .split(/(?<=[。！？])/)
-    .map((s) => normalizeParagraphText(s))
     .filter(Boolean);
 
-  const grouped: string[] = [];
+  const units =
+    rawLines.length > 1
+      ? rawLines
+      : clean
+          .split(/(?<=[。！？])/)
+          .map((s) => normalizeParagraphText(s))
+          .filter(Boolean);
+
+  const paragraphs: string[] = [];
   let buf = '';
-  for (const s of sentences) {
-    buf += s;
-    if (buf.length >= 75) {
-      grouped.push(buf);
+
+  for (const unit of units) {
+    if (unit.length >= 80) {
+      if (buf) {
+        paragraphs.push(buf);
+        buf = '';
+      }
+      paragraphs.push(unit);
+      continue;
+    }
+
+    buf = buf ? `${buf} ${unit}` : unit;
+    if (buf.length >= 90) {
+      paragraphs.push(buf);
       buf = '';
     }
   }
-  if (buf.length >= 15) {
-    grouped.push(buf);
+
+  if (buf) {
+    if (paragraphs.length > 0 && buf.length < 25) {
+      paragraphs[paragraphs.length - 1] = `${paragraphs[paragraphs.length - 1]} ${buf}`;
+    } else {
+      paragraphs.push(buf);
+    }
   }
 
-  return grouped.length > 0 ? grouped.slice(0, 6) : [clean];
+  return paragraphs.length > 0 ? paragraphs : [clean];
+}
+
+function isCompleteFullText(text: string): boolean {
+  const trimmed = stripEmTags(text).trim();
+  return !trimmed.endsWith('...') && !trimmed.endsWith('…');
 }
 
 function pickBestCandidate(
@@ -111,11 +132,20 @@ function pickBestCandidate(
     .filter((item) => item.Url && item.Url.includes('zhihu.com'))
     .filter((item) => item.ContentText && item.ContentText.length >= 260);
 
-  // Prefer posts with >= 2 real CommentInfoList comments, then higher VoteUpCount
+  // Strongly prefer complete non-truncated full text, readable length (300-4500), and >= 2 real comments
   const ranked = valid.sort((a, b) => {
+    const aComplete = isCompleteFullText(a.ContentText) ? 1 : 0;
+    const bComplete = isCompleteFullText(b.ContentText) ? 1 : 0;
+    if (aComplete !== bComplete) return bComplete - aComplete;
+
     const aHasComments = (a.CommentInfoList?.length ?? 0) >= 2 ? 1 : 0;
     const bHasComments = (b.CommentInfoList?.length ?? 0) >= 2 ? 1 : 0;
     if (aHasComments !== bHasComments) return bHasComments - aHasComments;
+
+    const aLenOk = a.ContentText.length >= 300 && a.ContentText.length <= 4500 ? 1 : 0;
+    const bLenOk = b.ContentText.length >= 300 && b.ContentText.length <= 4500 ? 1 : 0;
+    if (aLenOk !== bLenOk) return bLenOk - aLenOk;
+
     return (b.VoteUpCount || 0) - (a.VoteUpCount || 0);
   });
 
