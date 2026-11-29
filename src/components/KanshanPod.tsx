@@ -222,7 +222,7 @@ export default function KanshanPod({
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  跨时空知友批注漂流瓶
+                  打开知友的时间胶囊
                 </h3>
                 {isQuerying && (
                   <span className="text-[11px] font-medium text-[#0066FF]">打捞中…</span>

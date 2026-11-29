@@ -473,12 +473,12 @@ export default function HomePage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Prewarmed / Parsed Article Switcher */}
-            <div className="relative flex items-center">
-              <BookMarked className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5">
+              <BookMarked className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <select
                 value={currentArticle?.id || ''}
                 onChange={(e) => void loadArticleById(e.target.value)}
-                className="max-w-[230px] truncate rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-700 focus:border-[#0066FF] focus:outline-none sm:max-w-[300px]"
+                className="max-w-[230px] truncate rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-3 text-xs font-medium text-slate-700 focus:border-[#0066FF] focus:outline-none sm:max-w-[300px]"
               >
                 {articles.map((art) => (
                   <option key={art.id} value={art.id}>
