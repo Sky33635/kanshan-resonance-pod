@@ -256,9 +256,11 @@ export function upsertArticleWithParagraphs(input: {
          content = excluded.content`
     );
 
+    const keptIds: string[] = [];
     input.paragraphs.forEach((p, idx) => {
       const normalized = normalizeParagraphText(p.content);
       const pid = computeParagraphId(input.id, normalized);
+      keptIds.push(pid);
       insertPara.run(
         pid,
         input.id,
@@ -269,6 +271,13 @@ export function upsertArticleWithParagraphs(input: {
         p.debate_count ?? 0
       );
     });
+
+    if (keptIds.length > 0) {
+      const placeholders = keptIds.map(() => '?').join(',');
+      db.prepare(
+        `DELETE FROM paragraphs WHERE article_id = ? AND id NOT IN (${placeholders})`
+      ).run(input.id, ...keptIds);
+    }
   });
 
   tx();
