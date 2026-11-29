@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
+import { normalizeParagraphTextPreservingBreaks } from '@/lib/text';
 
 export type SignalType = 'resonance' | 'confused' | 'debate';
 export type SourceTier = 'prewarmed' | 'zhihu_search' | 'zhihu_zhida';
@@ -131,7 +132,7 @@ export function getDb(): Database.Database {
 }
 
 export function normalizeParagraphText(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  return normalizeParagraphTextPreservingBreaks(text);
 }
 
 export function computeParagraphId(articleId: string, content: string): string {
@@ -274,6 +275,25 @@ export function upsertArticleWithParagraphs(input: {
 
     if (keptIds.length > 0) {
       const placeholders = keptIds.map(() => '?').join(',');
+      const staleParagraphs = db
+        .prepare(
+          `SELECT id, seq_index FROM paragraphs WHERE article_id = ? AND id NOT IN (${placeholders})`
+        )
+        .all(input.id, ...keptIds) as Array<{ id: string; seq_index: number }>;
+
+      if (staleParagraphs.length > 0) {
+        const moveCapsules = db.prepare(
+          `UPDATE time_capsules SET paragraph_id = ? WHERE paragraph_id = ?`
+        );
+        for (const stale of staleParagraphs) {
+          const targetIdx = Math.min(Math.max(0, stale.seq_index), keptIds.length - 1);
+          const targetPid = keptIds[targetIdx];
+          if (targetPid) {
+            moveCapsules.run(targetPid, stale.id);
+          }
+        }
+      }
+
       db.prepare(
         `DELETE FROM paragraphs WHERE article_id = ? AND id NOT IN (${placeholders})`
       ).run(input.id, ...keptIds);

@@ -4,12 +4,12 @@ import {
   computeParagraphId,
   createTimeCapsule,
   getDb,
-  normalizeParagraphText,
   upsertArticleWithParagraphs,
   upsertViewpointCache,
   type SignalType,
   type SourceTier,
 } from '../src/lib/db';
+import { splitIntoSectionAwareParagraphs } from '../src/lib/text';
 import {
   fetchZhihuQuota,
   getZhihuAccessSecret,
@@ -72,49 +72,7 @@ const TOPICS = [
 function splitIntoReadableParagraphs(text: string): string[] {
   const clean = stripEmTags(text);
   if (!clean) return [];
-
-  const rawLines = clean
-    .split(/\r?\n+/)
-    .map((l) => normalizeParagraphText(l))
-    .filter(Boolean);
-
-  const units =
-    rawLines.length > 1
-      ? rawLines
-      : clean
-          .split(/(?<=[。！？])/)
-          .map((s) => normalizeParagraphText(s))
-          .filter(Boolean);
-
-  const paragraphs: string[] = [];
-  let buf = '';
-
-  for (const unit of units) {
-    if (unit.length >= 80) {
-      if (buf) {
-        paragraphs.push(buf);
-        buf = '';
-      }
-      paragraphs.push(unit);
-      continue;
-    }
-
-    buf = buf ? `${buf} ${unit}` : unit;
-    if (buf.length >= 90) {
-      paragraphs.push(buf);
-      buf = '';
-    }
-  }
-
-  if (buf) {
-    if (paragraphs.length > 0 && buf.length < 25) {
-      paragraphs[paragraphs.length - 1] = `${paragraphs[paragraphs.length - 1]} ${buf}`;
-    } else {
-      paragraphs.push(buf);
-    }
-  }
-
-  return paragraphs.length > 0 ? paragraphs : [clean];
+  return splitIntoSectionAwareParagraphs(clean);
 }
 
 function isCompleteShortAnswer(text: string): boolean {

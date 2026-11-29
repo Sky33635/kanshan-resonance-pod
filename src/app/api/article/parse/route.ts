@@ -7,6 +7,7 @@ import {
   normalizeParagraphText,
   upsertArticleWithParagraphs,
 } from '@/lib/db';
+import { splitIntoSectionAwareParagraphs } from '@/lib/text';
 import { getZhihuRuntimeStatus } from '@/lib/zhihu';
 
 export async function GET(req: NextRequest) {
@@ -91,10 +92,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const splitParagraphs = rawContent
-      .split(/\r?\n\s*\r?\n|\r?\n/)
-      .map((line) => normalizeParagraphText(line))
-      .filter((line) => line.length >= 12);
+    const normalizedRaw = normalizeParagraphText(rawContent);
+    const splitParagraphs =
+      normalizedRaw.length >= 12 ? splitIntoSectionAwareParagraphs(rawContent) : [];
 
     if (splitParagraphs.length === 0) {
       return NextResponse.json(

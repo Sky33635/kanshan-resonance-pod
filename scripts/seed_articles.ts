@@ -3,12 +3,15 @@ import path from 'path';
 import {
   computeParagraphId,
   createTimeCapsule,
+  getArticleWithParagraphs,
   getDb,
+  getViewpointCache,
   upsertArticleWithParagraphs,
   upsertViewpointCache,
   type SignalType,
   type SourceTier,
 } from '../src/lib/db';
+import { splitIntoSectionAwareParagraphs } from '../src/lib/text';
 
 interface SeedCapsuleInput {
   signal_type: SignalType;
@@ -948,15 +951,6 @@ function main(): void {
   }
 
   for (const articleInput of articlesToSeed) {
-    const existingCountRow = db
-      .prepare(
-        `SELECT COUNT(tc.id) as cnt
-         FROM time_capsules tc
-         JOIN paragraphs p ON p.id = tc.paragraph_id
-         WHERE p.article_id = ?`
-      )
-      .get(articleInput.id) as { cnt: number };
-
     const { paragraphs } = upsertArticleWithParagraphs({
       id: articleInput.id,
       title: articleInput.title,
@@ -975,6 +969,24 @@ function main(): void {
 
     totalParagraphs += paragraphs.length;
 
+    const existingCapsuleRows = db
+      .prepare(
+        `SELECT tc.content, tc.paragraph_id
+         FROM time_capsules tc
+         JOIN paragraphs p ON p.id = tc.paragraph_id
+         WHERE p.article_id = ?`
+      )
+      .all(articleInput.id) as Array<{ content: string; paragraph_id: string }>;
+
+    const existingCapsuleContents = new Set(existingCapsuleRows.map((row) => row.content));
+    const capsuleCountByParagraph = new Map<string, number>();
+    for (const row of existingCapsuleRows) {
+      capsuleCountByParagraph.set(
+        row.paragraph_id,
+        (capsuleCountByParagraph.get(row.paragraph_id) ?? 0) + 1
+      );
+    }
+
     articleInput.paragraphs.forEach((pInput) => {
       const pid = computeParagraphId(articleInput.id, pInput.content);
       upsertViewpointCache({
@@ -987,19 +999,84 @@ function main(): void {
       });
       totalViewpoints += 1;
 
-      if (existingCountRow.cnt === 0) {
+      if ((capsuleCountByParagraph.get(pid) ?? 0) === 0) {
         for (const cap of pInput.capsules) {
-          createTimeCapsule({
-            paragraphId: pid,
-            signalType: cap.signal_type,
-            content: cap.content,
-            readerAlias: cap.reader_alias,
-            isVerifiedZhihu: cap.is_verified_zhihu,
-          });
-          totalCapsulesAdded += 1;
+          if (!existingCapsuleContents.has(cap.content)) {
+            createTimeCapsule({
+              paragraphId: pid,
+              signalType: cap.signal_type,
+              content: cap.content,
+              readerAlias: cap.reader_alias,
+              isVerifiedZhihu: cap.is_verified_zhihu,
+            });
+            existingCapsuleContents.add(cap.content);
+            totalCapsulesAdded += 1;
+          }
         }
       }
     });
+  }
+
+  // Idempotent migration pass for any other existing zhihu_real_* articles in SQLite
+  // (e.g. historical prewarmed articles not listed in real_zhihu_articles.json)
+  const seededIds = new Set(articlesToSeed.map((a) => a.id));
+  const otherRealArticles = db
+    .prepare(`SELECT id FROM articles WHERE id LIKE 'zhihu_real_%'`)
+    .all() as Array<{ id: string }>;
+
+  for (const row of otherRealArticles) {
+    if (seededIds.has(row.id)) continue;
+    const loaded = getArticleWithParagraphs(row.id);
+    if (!loaded || loaded.paragraphs.length === 0) continue;
+
+    const oldContents = loaded.paragraphs.map((p) => p.content);
+    const joined = oldContents.join('\n');
+    const resegmented = splitIntoSectionAwareParagraphs(joined, {
+      restoreFlattenedSpaces: true,
+    });
+
+    const isSame =
+      resegmented.length === oldContents.length &&
+      resegmented.every((content, idx) => content === oldContents[idx]);
+
+    if (isSame) continue;
+
+    const oldViewpoints = loaded.paragraphs.map((p) => getViewpointCache(p.id));
+    const { paragraphs: updatedParagraphs } = upsertArticleWithParagraphs({
+      id: loaded.article.id,
+      title: loaded.article.title,
+      author_name: loaded.article.author_name,
+      author_badge: loaded.article.author_badge,
+      source_url: loaded.article.source_url,
+      is_prewarmed: loaded.article.is_prewarmed,
+      active_readers_count: loaded.article.active_readers_count,
+      paragraphs: resegmented.map((content, idx) => ({
+        content,
+        resonance_count: loaded.paragraphs[idx]?.resonance_count ?? 0,
+        confused_count: loaded.paragraphs[idx]?.confused_count ?? 0,
+        debate_count: loaded.paragraphs[idx]?.debate_count ?? 0,
+      })),
+    });
+
+    updatedParagraphs.forEach((p, idx) => {
+      if (getViewpointCache(p.id)) return;
+      const fallbackCache =
+        oldViewpoints[Math.min(idx, oldViewpoints.length - 1)] ??
+        oldViewpoints.find((item) => item !== null);
+      if (fallbackCache) {
+        upsertViewpointCache({
+          paragraphId: p.id,
+          supportQuote: fallbackCache.support_quote,
+          supportAuthor: fallbackCache.support_author,
+          counterQuote: fallbackCache.counter_quote,
+          counterAuthor: fallbackCache.counter_author,
+          sourceTier: fallbackCache.source_tier,
+        });
+      }
+    });
+    console.log(
+      `[seed] 已按原小节与分段重新切分存量文章 ${loaded.article.id} (${oldContents.length} -> ${resegmented.length} 段)`
+    );
   }
 
   const totalArticlesInDb = (

@@ -13,6 +13,7 @@ import ArticleImportModal from '@/components/ArticleImportModal';
 import ArticleReader from '@/components/ArticleReader';
 import KanshanPod from '@/components/KanshanPod';
 import ResonanceShareModal from '@/components/ResonanceShareModal';
+import ZhihuAuthPromptModal from '@/components/ZhihuAuthPromptModal';
 import type {
   ArticleRecord,
   ParagraphRecord,
@@ -37,6 +38,16 @@ interface AuthStatus {
 }
 
 const USER_SIGNALS_STORAGE_KEY = 'kanshan_user_signals_v1';
+const FOLLOWED_AUTHORS_STORAGE_KEY = 'kanshan_followed_authors_v1';
+const PENDING_FOLLOW_SESSION_KEY = 'kanshan_pending_follow_author_v1';
+
+function getArticleAuthorKey(article: ArticleRecord | null): string | null {
+  if (!article) return null;
+  if (article.author_name && article.author_name !== '知乎答主') {
+    return `author:${article.author_name}`;
+  }
+  return `article_author:${article.id}`;
+}
 
 export default function HomePage() {
   const [articles, setArticles] = useState<ArticleRecord[]>([]);
@@ -55,9 +66,15 @@ export default function HomePage() {
   const [runtimeStatus, setRuntimeStatus] = useState<ZhihuRuntimeStatus | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [followedAuthorsByUser, setFollowedAuthorsByUser] = useState<Record<string, string[]>>({});
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalAuthorName, setAuthModalAuthorName] = useState<string | null>(null);
+  const [pendingFollowAuthorKey, setPendingFollowAuthorKey] = useState<string | null>(null);
+  const [isAuthorizing, setIsAuthorizing] = useState(false);
+  const [authModalError, setAuthModalError] = useState<string | null>(null);
 
   const fsmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -68,7 +85,7 @@ export default function HomePage() {
     kanshanStateRef.current = kanshanState;
   }, [kanshanState]);
 
-  // Load persisted per-user signal toggles from localStorage
+  // Load persisted per-user signal toggles and followed authors from localStorage
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(USER_SIGNALS_STORAGE_KEY);
@@ -76,6 +93,13 @@ export default function HomePage() {
         const parsed = JSON.parse(saved) as Record<string, SignalType[]>;
         if (parsed && typeof parsed === 'object') {
           setUserSignals(parsed);
+        }
+      }
+      const savedFollows = window.localStorage.getItem(FOLLOWED_AUTHORS_STORAGE_KEY);
+      if (savedFollows) {
+        const parsedFollows = JSON.parse(savedFollows) as Record<string, string[]>;
+        if (parsedFollows && typeof parsedFollows === 'object') {
+          setFollowedAuthorsByUser(parsedFollows);
         }
       }
     } catch {
@@ -90,6 +114,42 @@ export default function HomePage() {
       // ignore storage errors
     }
   }, []);
+
+  const persistFollowedAuthors = useCallback((next: Record<string, string[]>) => {
+    try {
+      window.localStorage.setItem(FOLLOWED_AUTHORS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const addFollowedAuthor = useCallback(
+    (userName: string, authorKey: string) => {
+      setFollowedAuthorsByUser((prev) => {
+        const existing = prev[userName] ?? [];
+        if (existing.includes(authorKey)) return prev;
+        const next = { ...prev, [userName]: [...existing, authorKey] };
+        persistFollowedAuthors(next);
+        return next;
+      });
+    },
+    [persistFollowedAuthors]
+  );
+
+  const toggleFollowedAuthor = useCallback(
+    (userName: string, authorKey: string) => {
+      setFollowedAuthorsByUser((prev) => {
+        const existing = prev[userName] ?? [];
+        const updated = existing.includes(authorKey)
+          ? existing.filter((item) => item !== authorKey)
+          : [...existing, authorKey];
+        const next = { ...prev, [userName]: updated };
+        persistFollowedAuthors(next);
+        return next;
+      });
+    },
+    [persistFollowedAuthors]
+  );
 
   const clearFsmTimer = useCallback(() => {
     if (fsmTimerRef.current) {
@@ -251,6 +311,17 @@ export default function HomePage() {
       if (authRes.ok) {
         const authData = (await authRes.json()) as AuthStatus;
         setAuthStatus(authData);
+        if (authData.authenticated && authData.user?.name) {
+          try {
+            const pendingKey = window.sessionStorage.getItem(PENDING_FOLLOW_SESSION_KEY);
+            if (pendingKey) {
+              addFollowedAuthor(authData.user.name, pendingKey);
+              window.sessionStorage.removeItem(PENDING_FOLLOW_SESSION_KEY);
+            }
+          } catch {
+            // ignore sessionStorage errors
+          }
+        }
       }
     }
 
@@ -260,7 +331,7 @@ export default function HomePage() {
       clearFsmTimer();
       clearSleepyWakeTimer();
     };
-  }, [clearFsmTimer, clearSleepyWakeTimer, loadArticleById]);
+  }, [addFollowedAuthor, clearFsmTimer, clearSleepyWakeTimer, loadArticleById]);
 
   const queryParagraphResonance = useCallback(
     async (params: {
@@ -421,6 +492,26 @@ export default function HomePage() {
     return { ok: true };
   }
 
+  const currentAuthorKey = getArticleAuthorKey(currentArticle);
+  const isFollowingAuthor = Boolean(
+    authStatus?.authenticated &&
+      authStatus.user?.name &&
+      currentAuthorKey &&
+      (followedAuthorsByUser[authStatus.user.name] ?? []).includes(currentAuthorKey)
+  );
+
+  function handleToggleFollowAuthor() {
+    if (!currentArticle || !currentAuthorKey) return;
+    if (!authStatus?.authenticated || !authStatus.user?.name) {
+      setPendingFollowAuthorKey(currentAuthorKey);
+      setAuthModalAuthorName(currentArticle.author_name);
+      setAuthModalError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
+    toggleFollowedAuthor(authStatus.user.name, currentAuthorKey);
+  }
+
   async function handleZhihuLoginClick() {
     setAuthNotice(null);
     if (authStatus?.authenticated) {
@@ -429,16 +520,48 @@ export default function HomePage() {
       return;
     }
 
-    if (authStatus?.oauthConfigured) {
-      window.location.href = '/api/auth/zhihu?action=login';
-      return;
-    }
+    setPendingFollowAuthorKey(null);
+    setAuthModalAuthorName(null);
+    setAuthModalError(null);
+    setIsAuthModalOpen(true);
+  }
 
-    const res = await fetch('/api/auth/zhihu?action=login');
-    const data = (await res.json()) as { error?: string };
-    setAuthNotice(
-      data.error || '未配置知乎 OAuth 2.0 凭证，当前以匿名代号身份参与同频批注。'
-    );
+  function handleOAuthAuthorize() {
+    if (pendingFollowAuthorKey) {
+      try {
+        window.sessionStorage.setItem(PENDING_FOLLOW_SESSION_KEY, pendingFollowAuthorKey);
+      } catch {
+        // ignore sessionStorage errors
+      }
+    }
+    window.location.href = '/api/auth/zhihu?action=login';
+  }
+
+  async function handleDemoAuthorize() {
+    setIsAuthorizing(true);
+    setAuthModalError(null);
+    try {
+      const res = await fetch('/api/auth/zhihu?action=demo_login');
+      const data = (await res.json()) as AuthStatus & { error?: string };
+      if (!res.ok || !data.authenticated || !data.user) {
+        setAuthModalError(data.error || '演示授权失败，请稍后重试。');
+        return;
+      }
+      setAuthStatus({
+        authenticated: true,
+        user: data.user,
+        oauthConfigured: data.oauthConfigured,
+      });
+      if (pendingFollowAuthorKey && data.user.name) {
+        addFollowedAuthor(data.user.name, pendingFollowAuthorKey);
+      }
+      setPendingFollowAuthorKey(null);
+      setIsAuthModalOpen(false);
+    } catch {
+      setAuthModalError('网络请求失败，请确认服务正常运行。');
+    } finally {
+      setIsAuthorizing(false);
+    }
   }
 
   const litParagraphIds = useMemo(
@@ -551,6 +674,8 @@ export default function HomePage() {
             activeParagraphId={activeParagraph?.id ?? null}
             litParagraphIds={litParagraphIds}
             userSignals={userSignals}
+            isFollowingAuthor={isFollowingAuthor}
+            onToggleFollowAuthor={handleToggleFollowAuthor}
             onSelectParagraph={handleSelectParagraph}
             onToggleSignal={handleToggleSignal}
             onOpenShareModal={() => setIsShareOpen(true)}
@@ -636,6 +761,21 @@ export default function HomePage() {
             : paragraphs.slice(0, 1)
         }
         onClose={() => setIsShareOpen(false)}
+      />
+
+      <ZhihuAuthPromptModal
+        isOpen={isAuthModalOpen}
+        authorName={authModalAuthorName}
+        oauthConfigured={Boolean(authStatus?.oauthConfigured)}
+        isAuthorizing={isAuthorizing}
+        errorMessage={authModalError}
+        onAuthorize={handleOAuthAuthorize}
+        onDemoAuthorize={() => void handleDemoAuthorize()}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          setPendingFollowAuthorKey(null);
+          setAuthModalError(null);
+        }}
       />
     </div>
   );
