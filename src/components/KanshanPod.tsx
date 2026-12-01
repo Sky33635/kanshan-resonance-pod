@@ -24,6 +24,7 @@ interface KanshanPodProps {
   bubbleText: string;
   activeParagraph: ParagraphRecord | null;
   paragraphSummary?: string | null;
+  paragraphSummarySource?: 'agnes' | 'local' | null;
   articleSourceUrl?: string;
   capsules: TimeCapsuleRecord[];
   viewpoint: ResolvedViewpointResponse | null;
@@ -80,6 +81,8 @@ function tierLabel(viewpoint: ResolvedViewpointResponse): string {
       return 'L2 知乎搜索即时拼装';
     case 'L3_zhihu_zhida':
       return 'L3 知乎直答深度提炼';
+    case 'agnes_ai':
+      return 'Agnes AI · 实时思辨提炼';
     case 'offline_demo_fallback':
       return '离线演示模式（Demo Fallback）';
   }
@@ -90,6 +93,7 @@ export default function KanshanPod({
   bubbleText,
   activeParagraph,
   paragraphSummary,
+  paragraphSummarySource,
   articleSourceUrl,
   capsules,
   viewpoint,
@@ -208,8 +212,13 @@ export default function KanshanPod({
             {/* Active Paragraph AI Summary */}
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
               <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-400">
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1.5">
                   <span>第 {activeParagraph.seq_index + 1} 段 · AI 凝练总结</span>
+                  {paragraphSummarySource === 'agnes' && (
+                    <span className="rounded-full bg-[#EBF3FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#0066FF]">
+                      Agnes 2.5 Flash
+                    </span>
+                  )}
                 </span>
                 <span>{capsules.length} 只时间胶囊</span>
               </div>

@@ -8,7 +8,7 @@ import {
 } from '@/lib/db';
 import {
   resolveViewpointForParagraph,
-  summarizeParagraphOneSentence,
+  summarizeParagraphWithMeta,
 } from '@/lib/zhihu';
 
 const VALID_SIGNALS: SignalType[] = ['resonance', 'confused', 'debate'];
@@ -65,19 +65,20 @@ async function handleQuery(params: {
   const articleTitle = articleBundle?.article.title ?? '知乎精选长文';
 
   const capsules = getCapsulesByParagraph(paragraphId, 30);
-  const [viewpoint, paragraphSummary] = await Promise.all([
+  const [viewpoint, summaryResult] = await Promise.all([
     resolveViewpointForParagraph({
       paragraph,
       articleTitle,
       forceDeepZhida: Boolean(forceDeepZhida),
       demoMode,
     }),
-    summarizeParagraphOneSentence(paragraph.id, paragraph.content, articleTitle),
+    summarizeParagraphWithMeta(paragraph.id, paragraph.content, articleTitle),
   ]);
 
   return NextResponse.json({
     paragraph,
-    paragraphSummary,
+    paragraphSummary: summaryResult.summary,
+    paragraphSummarySource: summaryResult.source,
     capsules,
     viewpoint,
   });

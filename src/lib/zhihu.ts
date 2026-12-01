@@ -5,6 +5,11 @@ import {
   type ParagraphRecord,
   type SourceTier,
 } from './db';
+import {
+  getAgnesConfig,
+  summarizeParagraphWithAgnes,
+  synthesizeViewpointsWithAgnes,
+} from './agnes';
 
 export const DAILY_QUOTA_LIMITS = {
   SEARCH_LIMIT: 5000,
@@ -97,6 +102,7 @@ export interface ZhihuRuntimeStatus {
   zhihuApiKeyConfigured: boolean;
   zhihuOAuthConfigured: boolean;
   agnesConfigured: boolean;
+  agnesModel: string;
   defaultDemoFallback: boolean;
   zhidaUsedToday: number;
   zhidaDailyGuardLimit: number;
@@ -107,13 +113,16 @@ export function getZhihuRuntimeStatus(): ZhihuRuntimeStatus {
     process.env.ZHIHU_OAUTH_APP_ID?.trim() || process.env.ZHIHU_CLIENT_ID?.trim();
   const oauthAppKey =
     process.env.ZHIHU_OAUTH_APP_KEY?.trim() || process.env.ZHIHU_CLIENT_SECRET?.trim();
+  const agnesConfig = getAgnesConfig();
 
   return {
     zhihuApiKeyConfigured: Boolean(getZhihuAccessSecret()),
     zhihuOAuthConfigured: Boolean(oauthAppId && oauthAppKey),
-    agnesConfigured: Boolean(
-      process.env.AGNES_API_KEY?.trim() && process.env.AGNES_BASE_URL?.trim()
-    ),
+    agnesConfigured: Boolean(agnesConfig),
+    agnesModel:
+      agnesConfig?.model ||
+      process.env.AGNES_MODEL?.trim() ||
+      'agnes-2.5-flash',
     defaultDemoFallback: process.env.DEMO_FALLBACK_MODE !== 'false',
     zhidaUsedToday: getTodayZhidaCount(),
     zhidaDailyGuardLimit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
@@ -333,67 +342,47 @@ function distillParagraphFallback(content: string): string {
   return result;
 }
 
+export async function summarizeParagraphWithMeta(
+  paragraphId: string,
+  content: string,
+  articleTitle?: string
+): Promise<{ summary: string; source: 'agnes' | 'local' }> {
+  const agnesCacheKey = `agnes:${paragraphId}`;
+  const cachedAgnes = paragraphSummaryCache.get(agnesCacheKey);
+  if (cachedAgnes) {
+    return { summary: cachedAgnes, source: 'agnes' };
+  }
+
+  if (getAgnesConfig()) {
+    const aiText = await summarizeParagraphWithAgnes(content, articleTitle);
+    if (aiText) {
+      paragraphSummaryCache.set(agnesCacheKey, aiText);
+      return { summary: aiText, source: 'agnes' };
+    }
+  }
+
+  const distilled = distillParagraphFallback(content);
+  return { summary: distilled, source: 'local' };
+}
+
 export async function summarizeParagraphOneSentence(
   paragraphId: string,
   content: string,
   articleTitle?: string
 ): Promise<string> {
-  const cached = paragraphSummaryCache.get(paragraphId);
-  if (cached) return cached;
-
-  const agnesKey = process.env.AGNES_API_KEY?.trim();
-  const agnesBase = process.env.AGNES_BASE_URL?.trim().replace(/\/+$/, '');
-
-  if (agnesKey && agnesBase) {
-    try {
-      const endpoint = agnesBase.endsWith('/chat/completions')
-        ? agnesBase
-        : `${agnesBase}/chat/completions`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${agnesKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          max_tokens: 64,
-          temperature: 0.3,
-          messages: [
-            {
-              role: 'user',
-              content: `请将以下文章《${articleTitle || ''}》段落提炼为一句完整通顺的中文核心总结（不超过35字，不要省略号）：\n${content}`,
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(3000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const aiText = data.choices?.[0]?.message?.content
-          ?.replace(/[\r\n]+/g, ' ')
-          .trim();
-        if (aiText && Array.from(aiText).length >= 6) {
-          paragraphSummaryCache.set(paragraphId, aiText);
-          return aiText;
-        }
-      }
-    } catch {
-      // Fallback to local distiller on timeout/error
-    }
-  }
-
-  const distilled = distillParagraphFallback(content);
-  paragraphSummaryCache.set(paragraphId, distilled);
-  return distilled;
+  const { summary } = await summarizeParagraphWithMeta(
+    paragraphId,
+    content,
+    articleTitle
+  );
+  return summary;
 }
 
 export type ViewpointTierUsed =
   | 'L1_prewarmed_cache'
   | 'L2_zhihu_search'
   | 'L3_zhihu_zhida'
+  | 'agnes_ai'
   | 'offline_demo_fallback';
 
 export interface ResolvedViewpointResponse {
@@ -639,6 +628,38 @@ export async function resolveViewpointForParagraph(params: {
     }
 
     if (useDemoMode) {
+      const agnesConfig = getAgnesConfig();
+      if (agnesConfig) {
+        const agnesDeep = await synthesizeViewpointsWithAgnes(
+          paragraph.content,
+          articleTitle,
+          true
+        );
+        if (agnesDeep) {
+          const saved = upsertViewpointCache({
+            paragraphId: paragraph.id,
+            supportQuote: agnesDeep.supportQuote,
+            supportAuthor: agnesDeep.supportAuthor,
+            counterQuote: agnesDeep.counterQuote,
+            counterAuthor: agnesDeep.counterAuthor,
+            sourceTier: 'prewarmed',
+          });
+          return {
+            support_quote: saved.support_quote,
+            support_author: saved.support_author,
+            counter_quote: saved.counter_quote,
+            counter_author: saved.counter_author,
+            source_tier: saved.source_tier,
+            tier_used: 'agnes_ai',
+            mode: 'live',
+            latency_ms: Math.max(1, Date.now() - start),
+            zhida_used_today: zhidaUsedToday,
+            zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
+            api_notice: `已由 Agnes AI（${agnesConfig.model}）实时生成深度思辨观点。`,
+          };
+        }
+      }
+
       const demoDeep = buildOfflineDemoSynthesis(paragraph, articleTitle, true);
       upsertViewpointCache({
         paragraphId: paragraph.id,
@@ -665,6 +686,38 @@ export async function resolveViewpointForParagraph(params: {
     }
 
     if (!runtime.zhihuApiKeyConfigured) {
+      const agnesConfig = getAgnesConfig();
+      if (agnesConfig) {
+        const agnesDeep = await synthesizeViewpointsWithAgnes(
+          paragraph.content,
+          articleTitle,
+          true
+        );
+        if (agnesDeep) {
+          const saved = upsertViewpointCache({
+            paragraphId: paragraph.id,
+            supportQuote: agnesDeep.supportQuote,
+            supportAuthor: agnesDeep.supportAuthor,
+            counterQuote: agnesDeep.counterQuote,
+            counterAuthor: agnesDeep.counterAuthor,
+            sourceTier: 'prewarmed',
+          });
+          return {
+            support_quote: saved.support_quote,
+            support_author: saved.support_author,
+            counter_quote: saved.counter_quote,
+            counter_author: saved.counter_author,
+            source_tier: saved.source_tier,
+            tier_used: 'agnes_ai',
+            mode: 'live',
+            latency_ms: Math.max(1, Date.now() - start),
+            zhida_used_today: zhidaUsedToday,
+            zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
+            api_notice: `已由 Agnes AI（${agnesConfig.model}）实时生成深度思辨观点。`,
+          };
+        }
+      }
+
       const demoDeep = buildOfflineDemoSynthesis(paragraph, articleTitle, true);
       return {
         support_quote: demoDeep.supportQuote,
@@ -705,6 +758,38 @@ export async function resolveViewpointForParagraph(params: {
         zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
       };
     } catch (err) {
+      const agnesConfig = getAgnesConfig();
+      if (agnesConfig) {
+        const agnesDeep = await synthesizeViewpointsWithAgnes(
+          paragraph.content,
+          articleTitle,
+          true
+        );
+        if (agnesDeep) {
+          const saved = upsertViewpointCache({
+            paragraphId: paragraph.id,
+            supportQuote: agnesDeep.supportQuote,
+            supportAuthor: agnesDeep.supportAuthor,
+            counterQuote: agnesDeep.counterQuote,
+            counterAuthor: agnesDeep.counterAuthor,
+            sourceTier: 'prewarmed',
+          });
+          return {
+            support_quote: saved.support_quote,
+            support_author: saved.support_author,
+            counter_quote: saved.counter_quote,
+            counter_author: saved.counter_author,
+            source_tier: saved.source_tier,
+            tier_used: 'agnes_ai',
+            mode: 'live',
+            latency_ms: Math.max(1, Date.now() - start),
+            zhida_used_today: zhidaUsedToday,
+            zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
+            api_notice: `知乎直答实时调用失败，已由 Agnes AI（${agnesConfig.model}）完成深度思辨提炼。`,
+          };
+        }
+      }
+
       const demoDeep = buildOfflineDemoSynthesis(paragraph, articleTitle, true);
       return {
         support_quote: demoDeep.supportQuote,
@@ -724,6 +809,38 @@ export async function resolveViewpointForParagraph(params: {
 
   // 第二层：未命中 L1 缓存时，调用知乎搜索即时拼装（严禁自动调用知乎直答）
   if (useDemoMode) {
+    const agnesConfig = getAgnesConfig();
+    if (agnesConfig) {
+      const agnesViewpoints = await synthesizeViewpointsWithAgnes(
+        paragraph.content,
+        articleTitle,
+        false
+      );
+      if (agnesViewpoints) {
+        const saved = upsertViewpointCache({
+          paragraphId: paragraph.id,
+          supportQuote: agnesViewpoints.supportQuote,
+          supportAuthor: agnesViewpoints.supportAuthor,
+          counterQuote: agnesViewpoints.counterQuote,
+          counterAuthor: agnesViewpoints.counterAuthor,
+          sourceTier: 'prewarmed',
+        });
+        return {
+          support_quote: saved.support_quote,
+          support_author: saved.support_author,
+          counter_quote: saved.counter_quote,
+          counter_author: saved.counter_author,
+          source_tier: saved.source_tier,
+          tier_used: 'agnes_ai',
+          mode: 'live',
+          latency_ms: Math.max(1, Date.now() - start),
+          zhida_used_today: zhidaUsedToday,
+          zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
+          api_notice: `已由 Agnes AI（${agnesConfig.model}）实时生成多维观点对照。`,
+        };
+      }
+    }
+
     const demoSearch = buildOfflineDemoSynthesis(paragraph, articleTitle, false);
     const saved = upsertViewpointCache({
       paragraphId: paragraph.id,
@@ -750,6 +867,38 @@ export async function resolveViewpointForParagraph(params: {
   }
 
   if (!runtime.zhihuApiKeyConfigured) {
+    const agnesConfig = getAgnesConfig();
+    if (agnesConfig) {
+      const agnesViewpoints = await synthesizeViewpointsWithAgnes(
+        paragraph.content,
+        articleTitle,
+        false
+      );
+      if (agnesViewpoints) {
+        const saved = upsertViewpointCache({
+          paragraphId: paragraph.id,
+          supportQuote: agnesViewpoints.supportQuote,
+          supportAuthor: agnesViewpoints.supportAuthor,
+          counterQuote: agnesViewpoints.counterQuote,
+          counterAuthor: agnesViewpoints.counterAuthor,
+          sourceTier: 'prewarmed',
+        });
+        return {
+          support_quote: saved.support_quote,
+          support_author: saved.support_author,
+          counter_quote: saved.counter_quote,
+          counter_author: saved.counter_author,
+          source_tier: saved.source_tier,
+          tier_used: 'agnes_ai',
+          mode: 'live',
+          latency_ms: Math.max(1, Date.now() - start),
+          zhida_used_today: zhidaUsedToday,
+          zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
+          api_notice: `已由 Agnes AI（${agnesConfig.model}）实时生成多维观点对照。`,
+        };
+      }
+    }
+
     const demoSearch = buildOfflineDemoSynthesis(paragraph, articleTitle, false);
     return {
       support_quote: demoSearch.supportQuote,
@@ -790,6 +939,38 @@ export async function resolveViewpointForParagraph(params: {
       zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
     };
   } catch (err) {
+    const agnesConfig = getAgnesConfig();
+    if (agnesConfig) {
+      const agnesViewpoints = await synthesizeViewpointsWithAgnes(
+        paragraph.content,
+        articleTitle,
+        false
+      );
+      if (agnesViewpoints) {
+        const saved = upsertViewpointCache({
+          paragraphId: paragraph.id,
+          supportQuote: agnesViewpoints.supportQuote,
+          supportAuthor: agnesViewpoints.supportAuthor,
+          counterQuote: agnesViewpoints.counterQuote,
+          counterAuthor: agnesViewpoints.counterAuthor,
+          sourceTier: 'prewarmed',
+        });
+        return {
+          support_quote: saved.support_quote,
+          support_author: saved.support_author,
+          counter_quote: saved.counter_quote,
+          counter_author: saved.counter_author,
+          source_tier: saved.source_tier,
+          tier_used: 'agnes_ai',
+          mode: 'live',
+          latency_ms: Math.max(1, Date.now() - start),
+          zhida_used_today: zhidaUsedToday,
+          zhida_daily_limit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,
+          api_notice: `知乎搜索实时调用失败，已由 Agnes AI（${agnesConfig.model}）生成多维观点对照。`,
+        };
+      }
+    }
+
     const demoSearch = buildOfflineDemoSynthesis(paragraph, articleTitle, false);
     return {
       support_quote: demoSearch.supportQuote,

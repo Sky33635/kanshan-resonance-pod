@@ -56,6 +56,7 @@ export default function HomePage() {
   const [activeParagraph, setActiveParagraph] = useState<ParagraphRecord | null>(null);
   const [userSignals, setUserSignals] = useState<Record<string, SignalType[]>>({});
   const [paragraphSummary, setParagraphSummary] = useState<string | null>(null);
+  const [paragraphSummarySource, setParagraphSummarySource] = useState<'agnes' | 'local' | null>(null);
   const [capsules, setCapsules] = useState<TimeCapsuleRecord[]>([]);
   const [viewpoint, setViewpoint] = useState<ResolvedViewpointResponse | null>(null);
   const [isQuerying, setIsQuerying] = useState(false);
@@ -269,6 +270,7 @@ export default function HomePage() {
       setParagraphs(data.paragraphs);
       setActiveParagraph(null);
       setParagraphSummary(null);
+      setParagraphSummarySource(null);
       setCapsules([]);
       setViewpoint(null);
       triggerGreeting(data.article.active_readers_count);
@@ -355,6 +357,7 @@ export default function HomePage() {
       resetSleepyTimer();
       setActiveParagraph(paragraph);
       setParagraphSummary(null);
+      setParagraphSummarySource(null);
       setIsQuerying(true);
 
       // State 3: CONFUSED (0.8s) -> TYPING -> IDLE
@@ -381,6 +384,7 @@ export default function HomePage() {
         return (await r.json()) as {
           paragraph: ParagraphRecord;
           paragraphSummary?: string;
+          paragraphSummarySource?: 'agnes' | 'local';
           capsules: TimeCapsuleRecord[];
           viewpoint: ResolvedViewpointResponse;
         };
@@ -397,6 +401,7 @@ export default function HomePage() {
           );
           setActiveParagraph(result.paragraph);
           setParagraphSummary(result.paragraphSummary ?? null);
+          setParagraphSummarySource(result.paragraphSummarySource ?? null);
           setCapsules(result.capsules);
           setViewpoint(result.viewpoint);
           kanshanStateRef.current = 'IDLE';
@@ -688,6 +693,7 @@ export default function HomePage() {
             bubbleText={bubbleText}
             activeParagraph={activeParagraph}
             paragraphSummary={paragraphSummary}
+            paragraphSummarySource={paragraphSummarySource}
             articleSourceUrl={currentArticle?.source_url}
             capsules={capsules}
             viewpoint={viewpoint}
@@ -746,6 +752,8 @@ export default function HomePage() {
           setCurrentArticle(article);
           setParagraphs(parsedParagraphs);
           setActiveParagraph(null);
+          setParagraphSummary(null);
+          setParagraphSummarySource(null);
           setCapsules([]);
           setViewpoint(null);
           triggerGreeting(article.active_readers_count);

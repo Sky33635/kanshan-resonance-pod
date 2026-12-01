@@ -47,6 +47,7 @@ jobs:
         shell: bash
         env:
           ZHIHU_ACCESS_SECRET: ${{ secrets.ZHIHU_ACCESS_SECRET }}
+          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
         run: |
           set -euo pipefail
           APP_DIR="/opt/kanshan-pod"
@@ -61,35 +62,51 @@ jobs:
             --exclude='raw_models/' \
             ./ "$APP_DIR/"
 
-          if [ -n "${ZHIHU_ACCESS_SECRET:-}" ]; then
-            if [ ! -f "$APP_DIR/.env.local" ] && [ -f "$APP_DIR/.env.example" ]; then
-              cp "$APP_DIR/.env.example" "$APP_DIR/.env.local"
-            fi
-            touch "$APP_DIR/.env.local"
-            python3 - <<'PY'
+          if [ ! -f "$APP_DIR/.env.local" ] && [ -f "$APP_DIR/.env.example" ]; then
+            cp "$APP_DIR/.env.example" "$APP_DIR/.env.local"
+          fi
+          touch "$APP_DIR/.env.local"
+          python3 - <<'PY'
           import os, pathlib
           env_path = pathlib.Path('/opt/kanshan-pod/.env.local')
           secret = os.environ.get('ZHIHU_ACCESS_SECRET', '').strip()
+          agnes_key = os.environ.get('AGNES_API_KEY', '').strip()
           lines = env_path.read_text(encoding='utf-8').splitlines() if env_path.exists() else []
-          out = []
-          seen_secret = False
-          seen_demo = False
+
+          kv = {}
+          order = []
           for line in lines:
-              if line.startswith('ZHIHU_ACCESS_SECRET='):
-                  out.append(f'ZHIHU_ACCESS_SECRET={secret}')
-                  seen_secret = True
-              elif line.startswith('DEMO_FALLBACK_MODE='):
-                  out.append('DEMO_FALLBACK_MODE=false')
-                  seen_demo = True
-              else:
-                  out.append(line)
-          if not seen_secret:
-              out.append(f'ZHIHU_ACCESS_SECRET={secret}')
-          if not seen_demo:
-              out.append('DEMO_FALLBACK_MODE=false')
-          env_path.write_text('\n'.join(out) + '\n', encoding='utf-8')
+              stripped = line.strip()
+              if not stripped or stripped.startswith('#') or '=' not in line:
+                  order.append(('RAW', line))
+                  continue
+              k, v = line.split('=', 1)
+              k = k.strip()
+              if k not in kv:
+                  order.append(('KV', k))
+              kv[k] = v.strip()
+
+          def ensure_kv(key, value, overwrite=False):
+              if key not in kv:
+                  order.append(('KV', key))
+                  kv[key] = value
+              elif overwrite or not kv[key]:
+                  kv[key] = value
+
+          if secret:
+              ensure_kv('ZHIHU_ACCESS_SECRET', secret, overwrite=True)
+              ensure_kv('DEMO_FALLBACK_MODE', 'false', overwrite=True)
+
+          ensure_kv('AGNES_BASE_URL', 'https://apihub.agnes-ai.com/v1', overwrite=False)
+          ensure_kv('AGNES_MODEL', 'agnes-2.5-flash', overwrite=False)
+          ensure_kv('AGNES_MAX_TOKENS', '12800', overwrite=False)
+          ensure_kv('AGNES_TEMPERATURE', '0.7', overwrite=False)
+          if agnes_key:
+              ensure_kv('AGNES_API_KEY', agnes_key, overwrite=True)
+
+          out_lines = [item if kind == 'RAW' else f'{item}={kv[item]}' for kind, item in order]
+          env_path.write_text('\n'.join(out_lines) + '\n', encoding='utf-8')
           PY
-          fi
 
           chmod +x "$APP_DIR/scripts/deploy.sh"
           bash "$APP_DIR/scripts/deploy.sh"
