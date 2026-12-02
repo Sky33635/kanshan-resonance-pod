@@ -7,6 +7,8 @@ import type { ArticleRecord, ParagraphRecord } from '@/lib/db';
 interface ArticleImportModalProps {
   isOpen: boolean;
   demoMode: boolean;
+  sessionId: string;
+  authMode: 'zhihu' | 'demo' | 'guest';
   onClose: () => void;
   onParsed: (article: ArticleRecord, paragraphs: ParagraphRecord[]) => void;
 }
@@ -26,6 +28,8 @@ const SAMPLE_ARTICLE = {
 export default function ArticleImportModal({
   isOpen,
   demoMode,
+  sessionId,
+  authMode,
   onClose,
   onParsed,
 }: ArticleImportModalProps) {
@@ -61,6 +65,7 @@ export default function ArticleImportModal({
           author_name: authorName,
           raw_content: rawContent,
           demoMode,
+          sessionId,
         }),
       });
       const data = (await res.json()) as {
@@ -98,6 +103,21 @@ export default function ArticleImportModal({
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
+
+        <div
+          className={`mb-4 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+            authMode === 'zhihu'
+              ? 'border-blue-200 bg-[#EBF3FF]/70 text-slate-700'
+              : 'border-amber-200 bg-amber-50/80 text-amber-900'
+          }`}
+        >
+          {authMode === 'zhihu' &&
+            '私密保存：导入的文章仅保存在你的知乎账号下，其他用户不可见。'}
+          {authMode === 'demo' &&
+            '演示账号提示：导入的文章仅本次访问可见，退出网站或退出登录后不会保存。'}
+          {authMode === 'guest' &&
+            '访客临时导入：文章仅本次访问可见，退出网站后不会保存；授权正式知乎账号可私密保存。'}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">

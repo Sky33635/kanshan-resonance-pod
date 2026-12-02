@@ -1079,6 +1079,16 @@ function main(): void {
     );
   }
 
+  // Remove legacy public orphan uploads (empty owner_key) and expired/ephemeral demo uploads
+  const cleanupInfo = db
+    .prepare(
+      `DELETE FROM articles WHERE is_prewarmed = 0 AND (owner_key = '' OR is_ephemeral = 1)`
+    )
+    .run();
+  if (cleanupInfo.changes > 0) {
+    console.log(`[seed] 已清理 ${cleanupInfo.changes} 篇历史公共/临时导入文章`);
+  }
+
   const totalArticlesInDb = (
     db.prepare('SELECT COUNT(*) as cnt FROM articles').get() as { cnt: number }
   ).cnt;

@@ -33,13 +33,20 @@ import type { ResolvedViewpointResponse, ZhihuRuntimeStatus } from '@/lib/zhihu'
 
 interface AuthStatus {
   authenticated: boolean;
-  user: { name: string; badge: string } | null;
+  user: { uid?: string; name: string; badge: string; isDemo?: boolean } | null;
   oauthConfigured: boolean;
 }
 
 const USER_SIGNALS_STORAGE_KEY = 'kanshan_user_signals_v1';
 const FOLLOWED_AUTHORS_STORAGE_KEY = 'kanshan_followed_authors_v1';
 const PENDING_FOLLOW_SESSION_KEY = 'kanshan_pending_follow_author_v1';
+
+function createEphemeralSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function getArticleAuthorKey(article: ArticleRecord | null): string | null {
   if (!article) return null;
@@ -76,15 +83,31 @@ export default function HomePage() {
   const [pendingFollowAuthorKey, setPendingFollowAuthorKey] = useState<string | null>(null);
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [authModalError, setAuthModalError] = useState<string | null>(null);
+  const [ephemeralSessionId, setEphemeralSessionId] = useState<string>('');
 
   const fsmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyWakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const kanshanStateRef = useRef<KanshanState>(kanshanState);
+  const ephemeralSessionIdRef = useRef<string>('');
+  const articlesRef = useRef<ArticleRecord[]>(articles);
 
   useEffect(() => {
     kanshanStateRef.current = kanshanState;
   }, [kanshanState]);
+
+  useEffect(() => {
+    articlesRef.current = articles;
+  }, [articles]);
+
+  const getOrCreateSessionId = useCallback(() => {
+    if (!ephemeralSessionIdRef.current) {
+      const id = createEphemeralSessionId();
+      ephemeralSessionIdRef.current = id;
+      setEphemeralSessionId(id);
+    }
+    return ephemeralSessionIdRef.current;
+  }, []);
 
   // Load persisted per-user signal toggles and followed authors from localStorage
   useEffect(() => {
@@ -260,7 +283,10 @@ export default function HomePage() {
 
   const loadArticleById = useCallback(
     async (articleId: string) => {
-      const res = await fetch(`/api/article/parse?id=${encodeURIComponent(articleId)}`);
+      const sid = getOrCreateSessionId();
+      const res = await fetch(
+        `/api/article/parse?id=${encodeURIComponent(articleId)}&sessionId=${encodeURIComponent(sid)}`
+      );
       if (!res.ok) return;
       const data = (await res.json()) as {
         article: ArticleRecord;
@@ -275,15 +301,34 @@ export default function HomePage() {
       setViewpoint(null);
       triggerGreeting(data.article.active_readers_count);
     },
-    [triggerGreeting]
+    [getOrCreateSessionId, triggerGreeting]
   );
+
+  // Purge temporary demo/guest uploaded articles when leaving or closing the site
+  useEffect(() => {
+    getOrCreateSessionId();
+    const handlePageHide = () => {
+      const sid = ephemeralSessionIdRef.current;
+      if (!sid) return;
+      if (articlesRef.current.some((art) => art.is_ephemeral === 1)) {
+        navigator.sendBeacon(
+          `/api/article/parse?action=clear_ephemeral&sessionId=${encodeURIComponent(sid)}`
+        );
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [getOrCreateSessionId]);
 
   // Initial load: articles + auth status
   useEffect(() => {
     let mounted = true;
     async function bootstrap() {
+      const sid = getOrCreateSessionId();
       const [artRes, authRes] = await Promise.all([
-        fetch('/api/article/parse'),
+        fetch(`/api/article/parse?sessionId=${encodeURIComponent(sid)}`),
         fetch('/api/auth/zhihu?action=status'),
       ]);
 
@@ -333,7 +378,7 @@ export default function HomePage() {
       clearFsmTimer();
       clearSleepyWakeTimer();
     };
-  }, [addFollowedAuthor, clearFsmTimer, clearSleepyWakeTimer, loadArticleById]);
+  }, [addFollowedAuthor, clearFsmTimer, clearSleepyWakeTimer, getOrCreateSessionId, loadArticleById]);
 
   const queryParagraphResonance = useCallback(
     async (params: {
@@ -517,11 +562,40 @@ export default function HomePage() {
     toggleFollowedAuthor(authStatus.user.name, currentAuthorKey);
   }
 
+  const refreshVisibleArticles = useCallback(
+    async (overrideSessionId?: string) => {
+      const sid = overrideSessionId ?? getOrCreateSessionId();
+      const res = await fetch(
+        `/api/article/parse?sessionId=${encodeURIComponent(sid)}`
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as { articles: ArticleRecord[] };
+      setArticles(data.articles);
+      if (
+        data.articles.length > 0 &&
+        (!currentArticle || !data.articles.some((a) => a.id === currentArticle.id))
+      ) {
+        await loadArticleById(data.articles[0].id);
+      }
+    },
+    [currentArticle, getOrCreateSessionId, loadArticleById]
+  );
+
   async function handleZhihuLoginClick() {
     setAuthNotice(null);
     if (authStatus?.authenticated) {
       await fetch('/api/auth/zhihu?action=logout');
+      const oldSid = ephemeralSessionIdRef.current;
+      if (oldSid) {
+        await fetch(`/api/article/parse?sessionId=${encodeURIComponent(oldSid)}`, {
+          method: 'DELETE',
+        });
+      }
+      const nextSid = createEphemeralSessionId();
+      ephemeralSessionIdRef.current = nextSid;
+      setEphemeralSessionId(nextSid);
       setAuthStatus((prev) => (prev ? { ...prev, authenticated: false, user: null } : prev));
+      await refreshVisibleArticles(nextSid);
       return;
     }
 
@@ -562,12 +636,27 @@ export default function HomePage() {
       }
       setPendingFollowAuthorKey(null);
       setIsAuthModalOpen(false);
+      await refreshVisibleArticles();
     } catch {
       setAuthModalError('网络请求失败，请确认服务正常运行。');
     } finally {
       setIsAuthorizing(false);
     }
   }
+
+  const authMode: 'zhihu' | 'demo' | 'guest' = authStatus?.authenticated
+    ? authStatus.user?.isDemo
+      ? 'demo'
+      : 'zhihu'
+    : 'guest';
+  const prewarmedArticles = useMemo(
+    () => articles.filter((art) => art.is_prewarmed === 1),
+    [articles]
+  );
+  const personalArticles = useMemo(
+    () => articles.filter((art) => art.is_prewarmed === 0),
+    [articles]
+  );
 
   const litParagraphIds = useMemo(
     () =>
@@ -616,18 +705,37 @@ export default function HomePage() {
                 onChange={(e) => void loadArticleById(e.target.value)}
                 className="max-w-[230px] truncate rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-3 text-xs font-medium text-slate-700 focus:border-[#0066FF] focus:outline-none sm:max-w-[300px]"
               >
-                {articles.map((art) => (
-                  <option key={art.id} value={art.id}>
-                    {art.is_prewarmed ? '★ ' : ''}
-                    {art.title}
-                  </option>
-                ))}
+                <optgroup label="精选长文">
+                  {prewarmedArticles.map((art) => (
+                    <option key={art.id} value={art.id}>
+                      ★ {art.title}
+                    </option>
+                  ))}
+                </optgroup>
+                {personalArticles.length > 0 && (
+                  <optgroup
+                    label={
+                      authMode === 'zhihu'
+                        ? '我的私密导入'
+                        : '本次临时导入（退出不保存）'
+                    }
+                  >
+                    {personalArticles.map((art) => (
+                      <option key={art.id} value={art.id}>
+                        {art.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
 
             <button
               type="button"
-              onClick={() => setIsImportOpen(true)}
+              onClick={() => {
+                getOrCreateSessionId();
+                setIsImportOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF]"
             >
               <PlusCircle className="h-3.5 w-3.5" />
@@ -743,6 +851,8 @@ export default function HomePage() {
       <ArticleImportModal
         isOpen={isImportOpen}
         demoMode={demoMode}
+        sessionId={ephemeralSessionId}
+        authMode={authMode}
         onClose={() => setIsImportOpen(false)}
         onParsed={(article, parsedParagraphs) => {
           setArticles((prev) => [

@@ -14,6 +14,8 @@ export interface ArticleRecord {
   author_badge: string;
   source_url: string;
   is_prewarmed: number;
+  owner_key: string;
+  is_ephemeral: number;
   active_readers_count: number;
   created_at: string;
 }
@@ -75,6 +77,8 @@ function initSchema(db: Database.Database): void {
       author_badge TEXT NOT NULL DEFAULT '',
       source_url TEXT NOT NULL DEFAULT '',
       is_prewarmed INTEGER NOT NULL DEFAULT 0,
+      owner_key TEXT NOT NULL DEFAULT '',
+      is_ephemeral INTEGER NOT NULL DEFAULT 0,
       active_readers_count INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -118,6 +122,19 @@ function initSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_capsules_paragraph_created
       ON time_capsules(paragraph_id, created_at DESC);
   `);
+
+  const articleCols = db.prepare('PRAGMA table_info(articles)').all() as Array<{ name: string }>;
+  const colNames = new Set(articleCols.map((c) => c.name));
+  if (!colNames.has('owner_key')) {
+    db.exec(`ALTER TABLE articles ADD COLUMN owner_key TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!colNames.has('is_ephemeral')) {
+    db.exec(`ALTER TABLE articles ADD COLUMN is_ephemeral INTEGER NOT NULL DEFAULT 0`);
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_articles_owner
+      ON articles(is_prewarmed, owner_key, is_ephemeral);
+  `);
 }
 
 export function getDb(): Database.Database {
@@ -147,13 +164,53 @@ export function computeArticleIdFromUrlOrTitle(input: string): string {
   return `art_${hash}`;
 }
 
-export function listArticles(): ArticleRecord[] {
+export function purgeExpiredEphemeralArticles(maxAgeHours = 2): number {
   const db = getDb();
+  const safeHours = Math.max(1, Math.floor(maxAgeHours));
+  const info = db
+    .prepare(
+      `DELETE FROM articles
+       WHERE is_ephemeral = 1
+         AND created_at < datetime('now', '-' || ? || ' hours')`
+    )
+    .run(safeHours);
+  return info.changes;
+}
+
+export function deleteEphemeralArticlesBySession(sessionId: string): number {
+  const trimmed = sessionId.trim();
+  if (!trimmed) return 0;
+  const db = getDb();
+  const info = db
+    .prepare(
+      `DELETE FROM articles
+       WHERE is_ephemeral = 1
+         AND owner_key IN (?, ?)`
+    )
+    .run(`demo:${trimmed}`, `guest:${trimmed}`);
+  return info.changes;
+}
+
+export function listArticles(ownerKey?: string | null): ArticleRecord[] {
+  const db = getDb();
+  const trimmedOwner = ownerKey?.trim();
+  if (trimmedOwner) {
+    return db
+      .prepare(
+        `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, owner_key, is_ephemeral, active_readers_count, created_at
+         FROM articles
+         WHERE is_prewarmed = 1 OR (is_prewarmed = 0 AND owner_key = ?)
+         ORDER BY is_prewarmed DESC, active_readers_count DESC, created_at DESC`
+      )
+      .all(trimmedOwner) as ArticleRecord[];
+  }
+
   return db
     .prepare(
-      `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, active_readers_count, created_at
+      `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, owner_key, is_ephemeral, active_readers_count, created_at
        FROM articles
-       ORDER BY is_prewarmed DESC, active_readers_count DESC, created_at DESC`
+       WHERE is_prewarmed = 1
+       ORDER BY active_readers_count DESC, created_at DESC`
     )
     .all() as ArticleRecord[];
 }
@@ -165,7 +222,7 @@ export function getArticleWithParagraphs(articleId: string): {
   const db = getDb();
   const article = db
     .prepare(
-      `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, active_readers_count, created_at
+      `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, owner_key, is_ephemeral, active_readers_count, created_at
        FROM articles WHERE id = ?`
     )
     .get(articleId) as ArticleRecord | undefined;
@@ -184,19 +241,36 @@ export function getArticleWithParagraphs(articleId: string): {
   return { article, paragraphs };
 }
 
-export function getArticleBySourceUrl(sourceUrl: string): {
+export function getArticleBySourceUrl(
+  sourceUrl: string,
+  ownerKey?: string | null
+): {
   article: ArticleRecord;
   paragraphs: ParagraphRecord[];
 } | null {
   const trimmed = sourceUrl.trim();
   if (!trimmed) return null;
   const db = getDb();
-  const article = db
-    .prepare(
-      `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, active_readers_count, created_at
-       FROM articles WHERE source_url = ?`
-    )
-    .get(trimmed) as ArticleRecord | undefined;
+  const trimmedOwner = ownerKey?.trim();
+  const article = trimmedOwner
+    ? (db
+        .prepare(
+          `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, owner_key, is_ephemeral, active_readers_count, created_at
+           FROM articles
+           WHERE source_url = ?
+             AND (is_prewarmed = 1 OR (is_prewarmed = 0 AND owner_key = ?))
+           ORDER BY is_prewarmed DESC
+           LIMIT 1`
+        )
+        .get(trimmed, trimmedOwner) as ArticleRecord | undefined)
+    : (db
+        .prepare(
+          `SELECT id, title, author_name, author_badge, source_url, is_prewarmed, owner_key, is_ephemeral, active_readers_count, created_at
+           FROM articles
+           WHERE source_url = ? AND is_prewarmed = 1
+           LIMIT 1`
+        )
+        .get(trimmed) as ArticleRecord | undefined);
   if (!article) return null;
   return getArticleWithParagraphs(article.id);
 }
@@ -219,6 +293,8 @@ export function upsertArticleWithParagraphs(input: {
   author_badge: string;
   source_url: string;
   is_prewarmed: number;
+  owner_key?: string;
+  is_ephemeral?: number;
   active_readers_count: number;
   paragraphs: Array<{
     content: string;
@@ -228,17 +304,21 @@ export function upsertArticleWithParagraphs(input: {
   }>;
 }): { article: ArticleRecord; paragraphs: ParagraphRecord[] } {
   const db = getDb();
+  const ownerKey = input.owner_key?.trim() || '';
+  const isEphemeral = input.is_ephemeral ? 1 : 0;
 
   const tx = db.transaction(() => {
     db.prepare(
-      `INSERT INTO articles (id, title, author_name, author_badge, source_url, is_prewarmed, active_readers_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO articles (id, title, author_name, author_badge, source_url, is_prewarmed, owner_key, is_ephemeral, active_readers_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
          author_name = excluded.author_name,
          author_badge = excluded.author_badge,
          source_url = excluded.source_url,
-         is_prewarmed = excluded.is_prewarmed`
+         is_prewarmed = excluded.is_prewarmed,
+         owner_key = excluded.owner_key,
+         is_ephemeral = excluded.is_ephemeral`
     ).run(
       input.id,
       input.title,
@@ -246,6 +326,8 @@ export function upsertArticleWithParagraphs(input: {
       input.author_badge,
       input.source_url,
       input.is_prewarmed,
+      ownerKey,
+      isEphemeral,
       input.active_readers_count
     );
 

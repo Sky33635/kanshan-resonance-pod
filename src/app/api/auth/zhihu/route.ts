@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-
-const COOKIE_NAME = 'kanshan_zhihu_user';
+import { getZhihuSessionUser, ZHIHU_AUTH_COOKIE_NAME } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
@@ -18,7 +17,7 @@ export async function GET(req: NextRequest) {
 
   if (action === 'logout') {
     const res = NextResponse.json({ ok: true, authenticated: false });
-    res.cookies.delete(COOKIE_NAME);
+    res.cookies.delete(ZHIHU_AUTH_COOKIE_NAME);
     return res;
   }
 
@@ -34,8 +33,10 @@ export async function GET(req: NextRequest) {
     }
 
     const userPayload = {
+      uid: 'demo',
       name: '知乎体验用户',
       badge: '演示模式已授权',
+      isDemo: true,
     };
     const res = NextResponse.json({
       ok: true,
@@ -43,11 +44,11 @@ export async function GET(req: NextRequest) {
       user: userPayload,
       oauthConfigured: false,
     });
-    res.cookies.set(COOKIE_NAME, JSON.stringify(userPayload), {
+    // Session cookie: cleared automatically when the user closes/exits the browser
+    res.cookies.set(ZHIHU_AUTH_COOKIE_NAME, JSON.stringify(userPayload), {
       httpOnly: true,
       sameSite: 'lax',
       path: '/',
-      maxAge: 60 * 60 * 24 * 7,
     });
     return res;
   }
@@ -139,12 +140,14 @@ export async function GET(req: NextRequest) {
       }
 
       const userPayload = {
+        uid: String(profile.uid || profile.fullname || 'zhihu_user'),
         name: profile.fullname || '知乎认证用户',
         badge: profile.headline || '已同步知乎身份',
+        isDemo: false,
       };
 
       const res = NextResponse.redirect(new URL('/', req.url));
-      res.cookies.set(COOKIE_NAME, JSON.stringify(userPayload), {
+      res.cookies.set(ZHIHU_AUTH_COOKIE_NAME, JSON.stringify(userPayload), {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
@@ -162,21 +165,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Default: action === 'status'
-  const rawCookie = req.cookies.get(COOKIE_NAME)?.value;
-  let user: { name: string; badge: string } | null = null;
-  if (rawCookie) {
-    try {
-      const parsed = JSON.parse(rawCookie) as { name?: string; badge?: string };
-      if (parsed.name) {
-        user = {
-          name: parsed.name,
-          badge: parsed.badge || '知乎认证答主',
-        };
-      }
-    } catch {
-      user = null;
-    }
-  }
+  const user = getZhihuSessionUser(req);
 
   return NextResponse.json({
     authenticated: Boolean(user),
