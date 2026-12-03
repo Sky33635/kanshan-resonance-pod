@@ -216,7 +216,7 @@ export default function KanshanPod({
                   <span>第 {activeParagraph.seq_index + 1} 段 · AI 凝练总结</span>
                   {paragraphSummarySource === 'agnes' && (
                     <span className="rounded-full bg-[#EBF3FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#0066FF]">
-                      Agnes 2.5 Flash
+                      Agnes 3.0 Flash
                     </span>
                   )}
                 </span>

@@ -122,7 +122,7 @@ export function getZhihuRuntimeStatus(): ZhihuRuntimeStatus {
     agnesModel:
       agnesConfig?.model ||
       process.env.AGNES_MODEL?.trim() ||
-      'agnes-2.5-flash',
+      'agnes-3.0-flash',
     defaultDemoFallback: process.env.DEMO_FALLBACK_MODE !== 'false',
     zhidaUsedToday: getTodayZhidaCount(),
     zhidaDailyGuardLimit: DAILY_QUOTA_LIMITS.ZHIDA_HARD_CAP,

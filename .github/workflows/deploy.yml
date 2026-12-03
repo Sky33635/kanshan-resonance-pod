@@ -98,7 +98,7 @@ jobs:
               ensure_kv('DEMO_FALLBACK_MODE', 'false', overwrite=True)
 
           ensure_kv('AGNES_BASE_URL', 'https://apihub.agnes-ai.com/v1', overwrite=False)
-          ensure_kv('AGNES_MODEL', 'agnes-2.5-flash', overwrite=False)
+          ensure_kv('AGNES_MODEL', 'agnes-3.0-flash', overwrite=True)
           ensure_kv('AGNES_MAX_TOKENS', '12800', overwrite=False)
           ensure_kv('AGNES_TEMPERATURE', '0.7', overwrite=False)
           if agnes_key:

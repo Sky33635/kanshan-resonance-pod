@@ -7,7 +7,7 @@ export interface AgnesConfig {
 }
 
 const DEFAULT_AGNES_BASE_URL = 'https://apihub.agnes-ai.com/v1';
-const DEFAULT_AGNES_MODEL = 'agnes-2.5-flash';
+const DEFAULT_AGNES_MODEL = 'agnes-3.0-flash';
 const DEFAULT_AGNES_MAX_TOKENS = 12800;
 const DEFAULT_AGNES_TEMPERATURE = 0.7;
 
