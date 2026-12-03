@@ -50,6 +50,30 @@ export interface ViewpointCacheRecord {
   updated_at: string;
 }
 
+export interface ReadingMemoryRecord {
+  id: number;
+  owner_key: string;
+  article_id: string;
+  article_title: string;
+  author_name: string;
+  summary_note: string;
+  view_count: number;
+  is_ephemeral: number;
+  first_viewed_at: string;
+  last_viewed_at: string;
+}
+
+export interface KanshanChatMessageRecord {
+  id: number;
+  owner_key: string;
+  role: 'user' | 'assistant';
+  content: string;
+  kanshan_state: string;
+  article_id: string;
+  is_ephemeral: number;
+  created_at: string;
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var __kanshanDb: Database.Database | undefined;
@@ -134,6 +158,37 @@ function initSchema(db: Database.Database): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_articles_owner
       ON articles(is_prewarmed, owner_key, is_ephemeral);
+
+    CREATE TABLE IF NOT EXISTS user_reading_memory (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_key TEXT NOT NULL,
+      article_id TEXT NOT NULL,
+      article_title TEXT NOT NULL,
+      author_name TEXT NOT NULL DEFAULT '',
+      summary_note TEXT NOT NULL DEFAULT '',
+      view_count INTEGER NOT NULL DEFAULT 1,
+      is_ephemeral INTEGER NOT NULL DEFAULT 0,
+      first_viewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      last_viewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(owner_key, article_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_reading_memory_owner_recent
+      ON user_reading_memory(owner_key, last_viewed_at DESC);
+
+    CREATE TABLE IF NOT EXISTS kanshan_chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_key TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+      content TEXT NOT NULL,
+      kanshan_state TEXT NOT NULL DEFAULT 'IDLE',
+      article_id TEXT NOT NULL DEFAULT '',
+      is_ephemeral INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_owner_recent
+      ON kanshan_chat_messages(owner_key, id DESC);
   `);
 }
 
@@ -174,6 +229,16 @@ export function purgeExpiredEphemeralArticles(maxAgeHours = 2): number {
          AND created_at < datetime('now', '-' || ? || ' hours')`
     )
     .run(safeHours);
+  db.prepare(
+    `DELETE FROM user_reading_memory
+     WHERE is_ephemeral = 1
+       AND last_viewed_at < datetime('now', '-' || ? || ' hours')`
+  ).run(safeHours);
+  db.prepare(
+    `DELETE FROM kanshan_chat_messages
+     WHERE is_ephemeral = 1
+       AND created_at < datetime('now', '-' || ? || ' hours')`
+  ).run(safeHours);
   return info.changes;
 }
 
@@ -181,13 +246,25 @@ export function deleteEphemeralArticlesBySession(sessionId: string): number {
   const trimmed = sessionId.trim();
   if (!trimmed) return 0;
   const db = getDb();
+  const demoOwner = `demo:${trimmed}`;
+  const guestOwner = `guest:${trimmed}`;
   const info = db
     .prepare(
       `DELETE FROM articles
        WHERE is_ephemeral = 1
          AND owner_key IN (?, ?)`
     )
-    .run(`demo:${trimmed}`, `guest:${trimmed}`);
+    .run(demoOwner, guestOwner);
+  db.prepare(
+    `DELETE FROM user_reading_memory
+     WHERE is_ephemeral = 1
+       AND owner_key IN (?, ?)`
+  ).run(demoOwner, guestOwner);
+  db.prepare(
+    `DELETE FROM kanshan_chat_messages
+     WHERE is_ephemeral = 1
+       AND owner_key IN (?, ?)`
+  ).run(demoOwner, guestOwner);
   return info.changes;
 }
 
@@ -512,4 +589,110 @@ export function getTodayZhidaCount(): number {
     )
     .get() as { cnt: number };
   return row?.cnt ?? 0;
+}
+
+export function recordUserReadingMemory(input: {
+  ownerKey: string;
+  articleId: string;
+  articleTitle: string;
+  authorName?: string;
+  summaryNote?: string;
+  incrementView?: boolean;
+  isEphemeral: boolean;
+}): ReadingMemoryRecord {
+  const db = getDb();
+  const ownerKey = input.ownerKey.trim();
+  const articleId = input.articleId.trim();
+  const articleTitle = input.articleTitle.trim().slice(0, 160);
+  const authorName = (input.authorName || '').trim().slice(0, 60);
+  const summaryNote = (input.summaryNote || '').trim().slice(0, 160);
+  const inc = input.incrementView === false ? 0 : 1;
+  const isEphemeral = input.isEphemeral ? 1 : 0;
+
+  db.prepare(
+    `INSERT INTO user_reading_memory (
+       owner_key, article_id, article_title, author_name, summary_note, view_count, is_ephemeral, first_viewed_at, last_viewed_at
+     )
+     VALUES (?, ?, ?, ?, ?, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+     ON CONFLICT(owner_key, article_id) DO UPDATE SET
+       article_title = excluded.article_title,
+       author_name = CASE WHEN excluded.author_name <> '' THEN excluded.author_name ELSE user_reading_memory.author_name END,
+       summary_note = CASE WHEN excluded.summary_note <> '' THEN excluded.summary_note ELSE user_reading_memory.summary_note END,
+       view_count = user_reading_memory.view_count + ?,
+       is_ephemeral = excluded.is_ephemeral,
+       last_viewed_at = CURRENT_TIMESTAMP`
+  ).run(ownerKey, articleId, articleTitle, authorName, summaryNote, isEphemeral, inc);
+
+  return db
+    .prepare(
+      `SELECT id, owner_key, article_id, article_title, author_name, summary_note, view_count, is_ephemeral, first_viewed_at, last_viewed_at
+       FROM user_reading_memory
+       WHERE owner_key = ? AND article_id = ?`
+    )
+    .get(ownerKey, articleId) as ReadingMemoryRecord;
+}
+
+export function listUserReadingMemory(ownerKey: string, limit = 15): ReadingMemoryRecord[] {
+  const trimmed = ownerKey.trim();
+  if (!trimmed) return [];
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT id, owner_key, article_id, article_title, author_name, summary_note, view_count, is_ephemeral, first_viewed_at, last_viewed_at
+       FROM user_reading_memory
+       WHERE owner_key = ?
+       ORDER BY last_viewed_at DESC, id DESC
+       LIMIT ?`
+    )
+    .all(trimmed, limit) as ReadingMemoryRecord[];
+}
+
+export function appendKanshanChatMessage(input: {
+  ownerKey: string;
+  role: 'user' | 'assistant';
+  content: string;
+  kanshanState?: string;
+  articleId?: string;
+  isEphemeral: boolean;
+}): KanshanChatMessageRecord {
+  const db = getDb();
+  const result = db
+    .prepare(
+      `INSERT INTO kanshan_chat_messages (owner_key, role, content, kanshan_state, article_id, is_ephemeral)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      input.ownerKey.trim(),
+      input.role,
+      input.content.trim().slice(0, 1000),
+      input.kanshanState || 'IDLE',
+      (input.articleId || '').trim(),
+      input.isEphemeral ? 1 : 0
+    );
+
+  return db
+    .prepare(
+      `SELECT id, owner_key, role, content, kanshan_state, article_id, is_ephemeral, created_at
+       FROM kanshan_chat_messages WHERE id = ?`
+    )
+    .get(result.lastInsertRowid) as KanshanChatMessageRecord;
+}
+
+export function listKanshanChatMessages(
+  ownerKey: string,
+  limit = 20
+): KanshanChatMessageRecord[] {
+  const trimmed = ownerKey.trim();
+  if (!trimmed) return [];
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT id, owner_key, role, content, kanshan_state, article_id, is_ephemeral, created_at
+       FROM kanshan_chat_messages
+       WHERE owner_key = ?
+       ORDER BY id DESC
+       LIMIT ?`
+    )
+    .all(trimmed, limit) as KanshanChatMessageRecord[];
+  return rows.reverse();
 }

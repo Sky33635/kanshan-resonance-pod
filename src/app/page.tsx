@@ -16,7 +16,9 @@ import ResonanceShareModal from '@/components/ResonanceShareModal';
 import ZhihuAuthPromptModal from '@/components/ZhihuAuthPromptModal';
 import type {
   ArticleRecord,
+  KanshanChatMessageRecord,
   ParagraphRecord,
+  ReadingMemoryRecord,
   SignalType,
   TimeCapsuleRecord,
 } from '@/lib/db';
@@ -27,6 +29,7 @@ import {
   getResonanceResultBubble,
   getSignalReceivedBubble,
   KANSHAN_ASSETS,
+  VALID_KANSHAN_STATES,
   type KanshanState,
 } from '@/lib/fsm';
 import type { ResolvedViewpointResponse, ZhihuRuntimeStatus } from '@/lib/zhihu';
@@ -84,6 +87,10 @@ export default function HomePage() {
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [authModalError, setAuthModalError] = useState<string | null>(null);
   const [ephemeralSessionId, setEphemeralSessionId] = useState<string>('');
+  const [readingMemories, setReadingMemories] = useState<ReadingMemoryRecord[]>([]);
+  const [chatMessages, setChatMessages] = useState<KanshanChatMessageRecord[]>([]);
+  const [isChatting, setIsChatting] = useState(false);
+  const [activeDrawerTab, setActiveDrawerTab] = useState<'chat' | 'resonance'>('chat');
 
   const fsmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,6 +98,8 @@ export default function HomePage() {
   const kanshanStateRef = useRef<KanshanState>(kanshanState);
   const ephemeralSessionIdRef = useRef<string>('');
   const articlesRef = useRef<ArticleRecord[]>(articles);
+  const readingMemoriesRef = useRef<ReadingMemoryRecord[]>(readingMemories);
+  const chatMessagesRef = useRef<KanshanChatMessageRecord[]>(chatMessages);
 
   useEffect(() => {
     kanshanStateRef.current = kanshanState;
@@ -99,6 +108,14 @@ export default function HomePage() {
   useEffect(() => {
     articlesRef.current = articles;
   }, [articles]);
+
+  useEffect(() => {
+    readingMemoriesRef.current = readingMemories;
+  }, [readingMemories]);
+
+  useEffect(() => {
+    chatMessagesRef.current = chatMessages;
+  }, [chatMessages]);
 
   const getOrCreateSessionId = useCallback(() => {
     if (!ephemeralSessionIdRef.current) {
@@ -281,6 +298,62 @@ export default function HomePage() {
     };
   }, [clearSleepyWakeTimer, enterSleepyMode, resetSleepyTimer]);
 
+  const recordReadingMemory = useCallback(
+    async (params: {
+      articleId: string;
+      articleTitle: string;
+      authorName?: string;
+      summaryNote?: string;
+      incrementView?: boolean;
+      overrideSessionId?: string;
+    }) => {
+      const sid = params.overrideSessionId ?? getOrCreateSessionId();
+      try {
+        const res = await fetch('/api/memory/reading', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            articleId: params.articleId,
+            articleTitle: params.articleTitle,
+            authorName: params.authorName,
+            summaryNote: params.summaryNote,
+            incrementView: params.incrementView,
+            sessionId: sid,
+          }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { memories?: ReadingMemoryRecord[] };
+        if (data.memories) {
+          setReadingMemories(data.memories);
+        }
+      } catch {
+        // ignore transient memory sync failures
+      }
+    },
+    [getOrCreateSessionId]
+  );
+
+  const refreshCompanionState = useCallback(
+    async (overrideSessionId?: string) => {
+      const sid = overrideSessionId ?? getOrCreateSessionId();
+      try {
+        const res = await fetch(
+          `/api/chat?sessionId=${encodeURIComponent(sid)}`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          messages?: KanshanChatMessageRecord[];
+          memories?: ReadingMemoryRecord[];
+        };
+        if (data.messages) setChatMessages(data.messages);
+        if (data.memories) setReadingMemories(data.memories);
+      } catch {
+        // ignore transient refresh failures
+      }
+    },
+    [getOrCreateSessionId]
+  );
+
   const loadArticleById = useCallback(
     async (articleId: string) => {
       const sid = getOrCreateSessionId();
@@ -300,17 +373,28 @@ export default function HomePage() {
       setCapsules([]);
       setViewpoint(null);
       triggerGreeting(data.article.active_readers_count);
+      void recordReadingMemory({
+        articleId: data.article.id,
+        articleTitle: data.article.title,
+        authorName: data.article.author_name,
+        incrementView: true,
+        overrideSessionId: sid,
+      });
     },
-    [getOrCreateSessionId, triggerGreeting]
+    [getOrCreateSessionId, recordReadingMemory, triggerGreeting]
   );
 
-  // Purge temporary demo/guest uploaded articles when leaving or closing the site
+  // Purge temporary demo/guest uploaded articles, reading memory & chat when leaving or closing the site
   useEffect(() => {
     getOrCreateSessionId();
     const handlePageHide = () => {
       const sid = ephemeralSessionIdRef.current;
       if (!sid) return;
-      if (articlesRef.current.some((art) => art.is_ephemeral === 1)) {
+      const hasEphemeral =
+        articlesRef.current.some((art) => art.is_ephemeral === 1) ||
+        readingMemoriesRef.current.some((mem) => mem.is_ephemeral === 1) ||
+        chatMessagesRef.current.some((msg) => msg.is_ephemeral === 1);
+      if (hasEphemeral) {
         navigator.sendBeacon(
           `/api/article/parse?action=clear_ephemeral&sessionId=${encodeURIComponent(sid)}`
         );
@@ -322,17 +406,27 @@ export default function HomePage() {
     };
   }, [getOrCreateSessionId]);
 
-  // Initial load: articles + auth status
+  // Initial load: articles + auth status + companion memory/chat
   useEffect(() => {
     let mounted = true;
     async function bootstrap() {
       const sid = getOrCreateSessionId();
-      const [artRes, authRes] = await Promise.all([
+      const [artRes, authRes, chatRes] = await Promise.all([
         fetch(`/api/article/parse?sessionId=${encodeURIComponent(sid)}`),
         fetch('/api/auth/zhihu?action=status'),
+        fetch(`/api/chat?sessionId=${encodeURIComponent(sid)}`),
       ]);
 
       if (!mounted) return;
+
+      if (chatRes.ok) {
+        const chatData = (await chatRes.json()) as {
+          messages?: KanshanChatMessageRecord[];
+          memories?: ReadingMemoryRecord[];
+        };
+        if (chatData.messages) setChatMessages(chatData.messages);
+        if (chatData.memories) setReadingMemories(chatData.memories);
+      }
 
       if (artRes.ok) {
         const data = (await artRes.json()) as {
@@ -401,6 +495,7 @@ export default function HomePage() {
       kanshanStateRef.current = 'CONFUSED';
       resetSleepyTimer();
       setActiveParagraph(paragraph);
+      setActiveDrawerTab('resonance');
       setParagraphSummary(null);
       setParagraphSummarySource(null);
       setIsQuerying(true);
@@ -452,6 +547,15 @@ export default function HomePage() {
           kanshanStateRef.current = 'IDLE';
           setKanshanState('IDLE');
           setBubbleText(getResonanceResultBubble(result.capsules.length));
+          if (result.paragraphSummary && currentArticle) {
+            void recordReadingMemory({
+              articleId: currentArticle.id,
+              articleTitle: currentArticle.title,
+              authorName: currentArticle.author_name,
+              summaryNote: result.paragraphSummary,
+              incrementView: false,
+            });
+          }
         } catch {
           kanshanStateRef.current = 'IDLE';
           setKanshanState('IDLE');
@@ -461,7 +565,7 @@ export default function HomePage() {
         }
       }, FSM_TIMINGS.CONFUSED_MS);
     },
-    [clearFsmTimer, clearSleepyWakeTimer, demoMode, resetSleepyTimer]
+    [clearFsmTimer, clearSleepyWakeTimer, currentArticle, demoMode, recordReadingMemory, resetSleepyTimer]
   );
 
   function handleSelectParagraph(paragraph: ParagraphRecord) {
@@ -581,6 +685,99 @@ export default function HomePage() {
     [currentArticle, getOrCreateSessionId, loadArticleById]
   );
 
+  async function handleSendChat(
+    message: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const trimmed = message.trim();
+    if (!trimmed) return { ok: false, error: '请先输入内容哦～' };
+
+    const sid = getOrCreateSessionId();
+    const optimisticUserMsg: KanshanChatMessageRecord = {
+      id: -Date.now(),
+      owner_key: '',
+      role: 'user',
+      content: trimmed,
+      kanshan_state: 'TYPING',
+      article_id: currentArticle?.id || '',
+      is_ephemeral: 0,
+      created_at: new Date().toISOString(),
+    };
+
+    setChatMessages((prev) => [...prev, optimisticUserMsg]);
+    setIsChatting(true);
+
+    clearFsmTimer();
+    clearSleepyWakeTimer();
+    resetSleepyTimer();
+    kanshanStateRef.current = 'TYPING';
+    setKanshanState('TYPING');
+    setBubbleText('我先坐下来认真想想怎么回复你～');
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: trimmed,
+          articleId: currentArticle?.id,
+          articleTitle: currentArticle?.title,
+          articleAuthor: currentArticle?.author_name,
+          activeParagraphContent: activeParagraph?.content,
+          sessionId: sid,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        reply?: string;
+        state?: string;
+        message?: KanshanChatMessageRecord;
+        error?: string;
+      };
+
+      if (!res.ok || !data.reply || !data.message) {
+        setChatMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
+        kanshanStateRef.current = 'IDLE';
+        setKanshanState('IDLE');
+        setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+        return { ok: false, error: data.error || '发送失败，请稍后重试' };
+      }
+
+      const rawState = String(data.state || 'IDLE').toUpperCase() as KanshanState;
+      const nextState: KanshanState = VALID_KANSHAN_STATES.includes(rawState)
+        ? rawState
+        : 'IDLE';
+
+      setChatMessages((prev) => [...prev, data.message!]);
+      kanshanStateRef.current = nextState;
+      setKanshanState(nextState);
+
+      const replyChars = Array.from(data.reply);
+      setBubbleText(
+        replyChars.length > 68
+          ? `${replyChars.slice(0, 68).join('')}…`
+          : data.reply
+      );
+
+      if (nextState !== 'IDLE' && nextState !== 'SLEEPY') {
+        fsmTimerRef.current = setTimeout(() => {
+          kanshanStateRef.current = 'IDLE';
+          setKanshanState('IDLE');
+          setBubbleText(KANSHAN_ASSETS.IDLE.defaultBubble);
+        }, FSM_TIMINGS.CHAT_ACTION_MS);
+      }
+
+      return { ok: true };
+    } catch {
+      setChatMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
+      kanshanStateRef.current = 'IDLE';
+      setKanshanState('IDLE');
+      setBubbleText('网络有点小波动，过几秒再和我聊聊吧～');
+      return { ok: false, error: '网络请求失败，请稍后重试' };
+    } finally {
+      setIsChatting(false);
+    }
+  }
+
   async function handleZhihuLoginClick() {
     setAuthNotice(null);
     if (authStatus?.authenticated) {
@@ -595,7 +792,12 @@ export default function HomePage() {
       ephemeralSessionIdRef.current = nextSid;
       setEphemeralSessionId(nextSid);
       setAuthStatus((prev) => (prev ? { ...prev, authenticated: false, user: null } : prev));
-      await refreshVisibleArticles(nextSid);
+      setChatMessages([]);
+      setReadingMemories([]);
+      await Promise.all([
+        refreshVisibleArticles(nextSid),
+        refreshCompanionState(nextSid),
+      ]);
       return;
     }
 
@@ -636,7 +838,10 @@ export default function HomePage() {
       }
       setPendingFollowAuthorKey(null);
       setIsAuthModalOpen(false);
-      await refreshVisibleArticles();
+      await Promise.all([
+        refreshVisibleArticles(),
+        refreshCompanionState(),
+      ]);
     } catch {
       setAuthModalError('网络请求失败，请确认服务正常运行。');
     } finally {
@@ -807,6 +1012,14 @@ export default function HomePage() {
             viewpoint={viewpoint}
             isQuerying={isQuerying}
             demoMode={demoMode}
+            agnesModel={runtimeStatus?.agnesModel}
+            readingMemories={readingMemories}
+            chatMessages={chatMessages}
+            isChatting={isChatting}
+            activeDrawerTab={activeDrawerTab}
+            isMemoryPersistent={authMode === 'zhihu'}
+            onChangeDrawerTab={setActiveDrawerTab}
+            onSendChat={handleSendChat}
             onTriggerSleepyPreview={enterSleepyMode}
             onWakeFromSleepy={wakeFromSleepy}
             onCreateCapsule={handleCreateCapsule}
@@ -867,6 +1080,12 @@ export default function HomePage() {
           setCapsules([]);
           setViewpoint(null);
           triggerGreeting(article.active_readers_count);
+          void recordReadingMemory({
+            articleId: article.id,
+            articleTitle: article.title,
+            authorName: article.author_name,
+            incrementView: true,
+          });
         }}
       />
 
