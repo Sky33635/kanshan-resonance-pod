@@ -30,6 +30,7 @@ import {
   FSM_TIMINGS,
   KANSHAN_ASSETS,
   KANSHAN_REST_FRAME_PATH,
+  KANSHAN_SLEEPY_ASSETS,
   VALID_KANSHAN_STATES,
   type KanshanState,
 } from '@/lib/fsm';
@@ -148,6 +149,8 @@ export default function KanshanPod({
   const [gifFailed, setGifFailed] = useState<Partial<Record<KanshanState, boolean>>>({});
   const [restFrameFailed, setRestFrameFailed] = useState(false);
   const [isRestFrameLocked, setIsRestFrameLocked] = useState(false);
+  const [sleepyPhase, setSleepyPhase] = useState<'none' | 'entering' | 'holding' | 'waking'>('none');
+  const [sleepyAssetFailed, setSleepyAssetFailed] = useState(false);
   const [gifPlayNonce, setGifPlayNonce] = useState(0);
   const [isMemoryExpanded, setIsMemoryExpanded] = useState(false);
 
@@ -160,6 +163,10 @@ export default function KanshanPod({
   const [chatError, setChatError] = useState<string | null>(null);
 
   const prevKanshanStateRef = useRef<KanshanState>(kanshanState);
+  const prevSleepyTransitionRef = useRef<KanshanState>(kanshanState);
+  const sleepyEnterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sleepyWakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const justWokeRef = useRef(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const asset = KANSHAN_ASSETS[kanshanState];
@@ -171,9 +178,77 @@ export default function KanshanPod({
     setSubmitError(null);
   }, [activeParagraph?.id]);
 
-  // Lock onto the initial resting frame briefly whenever switching GIF states,
+  // Clear dedicated two-phase sleepy timers on unmount only.
+  useEffect(() => {
+    return () => {
+      if (sleepyEnterTimerRef.current) clearTimeout(sleepyEnterTimerRef.current);
+      if (sleepyWakeTimerRef.current) clearTimeout(sleepyWakeTimerRef.current);
+    };
+  }, []);
+
+  // Two-phase SLEEPY choreography:
+  // 1) Entering SLEEPY -> play enter.gif until head drops, then pause on hold.png.
+  // 2) Leaving SLEEPY -> play wake.gif (second half) before handing back to the target state.
+  useEffect(() => {
+    const prevState = prevSleepyTransitionRef.current;
+    prevSleepyTransitionRef.current = kanshanState;
+
+    if (sleepyAssetFailed) {
+      if (sleepyEnterTimerRef.current) {
+        clearTimeout(sleepyEnterTimerRef.current);
+        sleepyEnterTimerRef.current = null;
+      }
+      if (sleepyWakeTimerRef.current) {
+        clearTimeout(sleepyWakeTimerRef.current);
+        sleepyWakeTimerRef.current = null;
+      }
+      setSleepyPhase('none');
+      return;
+    }
+
+    if (kanshanState === 'SLEEPY' && prevState !== 'SLEEPY') {
+      if (sleepyWakeTimerRef.current) {
+        clearTimeout(sleepyWakeTimerRef.current);
+        sleepyWakeTimerRef.current = null;
+      }
+      if (sleepyEnterTimerRef.current) {
+        clearTimeout(sleepyEnterTimerRef.current);
+      }
+      justWokeRef.current = false;
+      setIsRestFrameLocked(false);
+      setSleepyPhase('entering');
+      setGifPlayNonce((n) => n + 1);
+      sleepyEnterTimerRef.current = setTimeout(() => {
+        sleepyEnterTimerRef.current = null;
+        setSleepyPhase((cur) => (cur === 'entering' ? 'holding' : cur));
+      }, FSM_TIMINGS.SLEEPY_ENTER_MS);
+    } else if (prevState === 'SLEEPY' && kanshanState !== 'SLEEPY') {
+      if (sleepyEnterTimerRef.current) {
+        clearTimeout(sleepyEnterTimerRef.current);
+        sleepyEnterTimerRef.current = null;
+      }
+      if (sleepyWakeTimerRef.current) {
+        clearTimeout(sleepyWakeTimerRef.current);
+      }
+      setIsRestFrameLocked(false);
+      setSleepyPhase('waking');
+      setGifPlayNonce((n) => n + 1);
+      sleepyWakeTimerRef.current = setTimeout(() => {
+        sleepyWakeTimerRef.current = null;
+        justWokeRef.current = true;
+        setSleepyPhase('none');
+        setGifPlayNonce((n) => n + 1);
+      }, FSM_TIMINGS.SLEEPY_WAKE_MS);
+    }
+  }, [kanshanState, sleepyAssetFailed]);
+
+  // Lock onto the initial resting frame briefly whenever switching non-sleepy GIF states,
   // and cycle IDLE playback with calm initial-frame rest intervals.
   useEffect(() => {
+    if (sleepyPhase !== 'none' || (kanshanState === 'SLEEPY' && !sleepyAssetFailed)) {
+      return;
+    }
+
     let transitionTimer: ReturnType<typeof setTimeout> | null = null;
     let idlePlayTimer: ReturnType<typeof setTimeout> | null = null;
     let idleRestTimer: ReturnType<typeof setTimeout> | null = null;
@@ -197,7 +272,15 @@ export default function KanshanPod({
       }, FSM_TIMINGS.IDLE_PLAY_MS);
     };
 
-    if (prevState !== kanshanState) {
+    if (justWokeRef.current) {
+      justWokeRef.current = false;
+      if (kanshanState === 'IDLE') {
+        startIdleCadence();
+      } else {
+        setIsRestFrameLocked(false);
+        setGifPlayNonce((n) => n + 1);
+      }
+    } else if (prevState !== kanshanState) {
       setIsRestFrameLocked(true);
       transitionTimer = setTimeout(() => {
         if (cancelled) return;
@@ -220,7 +303,7 @@ export default function KanshanPod({
       if (idlePlayTimer) clearTimeout(idlePlayTimer);
       if (idleRestTimer) clearTimeout(idleRestTimer);
     };
-  }, [kanshanState]);
+  }, [kanshanState, sleepyPhase, sleepyAssetFailed]);
 
   useEffect(() => {
     if (activeDrawerTab === 'chat') {
@@ -275,17 +358,41 @@ export default function KanshanPod({
     void submitChatText(chatInput);
   }
 
-  const showRestFrame = isRestFrameLocked && !restFrameFailed && !useFallbackSvg;
-  const stageSrc = useFallbackSvg
-    ? asset.fallbackSvgPath
-    : showRestFrame
-      ? KANSHAN_REST_FRAME_PATH
-      : asset.gifPath;
-  const stageKey = useFallbackSvg
-    ? asset.fallbackSvgPath
-    : showRestFrame
-      ? 'rest-frame'
-      : `${kanshanState}-${gifPlayNonce}`;
+  const useSleepySplitStage = !useFallbackSvg && !sleepyAssetFailed && sleepyPhase !== 'none';
+  const showRestFrame =
+    !useSleepySplitStage && isRestFrameLocked && !restFrameFailed && !useFallbackSvg;
+
+  let stageSrc = asset.gifPath;
+  let stageKey = `${kanshanState}-${gifPlayNonce}`;
+  let stageBadgeText = asset.badgeText;
+  let stageAlt = `刘看山 - ${asset.badgeText}`;
+
+  if (useFallbackSvg) {
+    stageSrc = asset.fallbackSvgPath;
+    stageKey = asset.fallbackSvgPath;
+  } else if (useSleepySplitStage) {
+    if (sleepyPhase === 'entering') {
+      stageSrc = KANSHAN_SLEEPY_ASSETS.enterGifPath;
+      stageKey = `sleepy-enter-${gifPlayNonce}`;
+      stageBadgeText = '进入小憩';
+      stageAlt = '刘看山 - 低头进入小憩';
+    } else if (sleepyPhase === 'holding') {
+      stageSrc = KANSHAN_SLEEPY_ASSETS.holdFramePath;
+      stageKey = 'sleepy-hold';
+      stageBadgeText = '小憩中';
+      stageAlt = '刘看山 - 低头小憩定格';
+    } else {
+      stageSrc = KANSHAN_SLEEPY_ASSETS.wakeGifPath;
+      stageKey = `sleepy-wake-${gifPlayNonce}`;
+      stageBadgeText = '揉眼醒来';
+      stageAlt = '刘看山 - 抬头醒来';
+    }
+  } else if (showRestFrame) {
+    stageSrc = KANSHAN_REST_FRAME_PATH;
+    stageKey = 'rest-frame';
+    stageBadgeText = '小憩待机';
+    stageAlt = '刘看山 - 初始待机帧';
+  }
 
   return (
     <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]">
@@ -298,7 +405,7 @@ export default function KanshanPod({
               className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white transition-colors"
               style={{ backgroundColor: asset.accentColor }}
             >
-              {showRestFrame ? '小憩待机' : asset.badgeText}
+              {stageBadgeText}
             </span>
           </div>
 
@@ -323,9 +430,11 @@ export default function KanshanPod({
           <img
             key={stageKey}
             src={stageSrc}
-            alt={`刘看山 - ${showRestFrame ? '初始待机帧' : asset.badgeText}`}
+            alt={stageAlt}
             onError={() => {
-              if (showRestFrame) {
+              if (useSleepySplitStage) {
+                setSleepyAssetFailed(true);
+              } else if (showRestFrame) {
                 setRestFrameFailed(true);
               } else if (!useFallbackSvg) {
                 setGifFailed((prev) => ({ ...prev, [kanshanState]: true }));

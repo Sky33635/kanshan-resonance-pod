@@ -156,7 +156,7 @@ export default function ArticleReader({
       </header>
 
       {/* Continuous Paragraph Stream with Left Signal Rail */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-8">
+      <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-5 shadow-sm sm:px-5 sm:py-7">
         <div className="mb-5 flex items-center justify-end border-b border-slate-100 pb-3">
           <span className="hidden shrink-0 text-xs text-slate-400 sm:inline">
             共 {paragraphs.length} 段
@@ -173,7 +173,7 @@ export default function ArticleReader({
               <section
                 key={paragraph.id}
                 onClick={() => onSelectParagraph(paragraph)}
-                className={`group flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3.5 transition-all duration-150 sm:gap-4 sm:px-4 ${
+                className={`group flex cursor-pointer items-start gap-4 rounded-xl border py-3.5 pl-1.5 pr-3 transition-all duration-150 sm:gap-6 sm:pl-2 sm:pr-5 ${
                   isActive
                     ? 'border-[#0066FF]/40 bg-[#EBF3FF]/35 shadow-2xs'
                     : isLit
@@ -183,7 +183,7 @@ export default function ArticleReader({
               >
                 {/* Left Vertical Signal Lamp Rail */}
                 <div
-                  className="flex w-[86px] shrink-0 flex-col gap-1.5 pt-0.5 sm:w-[96px]"
+                  className="flex w-[68px] shrink-0 flex-col gap-1 pt-0.5 sm:w-[74px]"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {SIGNAL_BUTTONS.map(({ type, label, Icon, activeClass, idleClass, countKey }) => {
@@ -195,16 +195,16 @@ export default function ArticleReader({
                         type="button"
                         onClick={() => onToggleSignal(paragraph, type)}
                         title={isSelected ? '已点击，再次点击取消' : `点亮「${label}」`}
-                        className={`flex w-full items-center justify-between rounded-lg border px-2 py-1 text-[11px] font-medium transition active:scale-95 ${
+                        className={`flex w-full items-center justify-between rounded-md border px-1.5 py-0.5 text-[10px] leading-tight font-medium transition active:scale-95 ${
                           isSelected ? activeClass : idleClass
                         }`}
                       >
-                        <span className="inline-flex items-center gap-1">
-                          <Icon className="h-3 w-3 shrink-0" />
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+                          <Icon className="h-2.5 w-2.5 shrink-0" />
                           {label}
                         </span>
                         <span
-                          className={`text-[10px] font-semibold tabular-nums ${
+                          className={`text-[9px] font-semibold tabular-nums ${
                             isSelected ? 'text-white/95' : 'text-slate-400'
                           }`}
                         >
@@ -216,7 +216,7 @@ export default function ArticleReader({
                 </div>
 
                 {/* Right Continuous Paragraph Body */}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 border-l border-slate-100/90 pl-3.5 sm:pl-5">
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-slate-400">
                       第 {idx + 1} 段

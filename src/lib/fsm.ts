@@ -19,6 +19,12 @@ export const VALID_KANSHAN_STATES: KanshanState[] = [
 
 export const KANSHAN_REST_FRAME_PATH = '/assets/kanshan/rest_frame.png';
 
+export const KANSHAN_SLEEPY_ASSETS = {
+  enterGifPath: '/assets/kanshan/sleepy/enter.gif',
+  holdFramePath: '/assets/kanshan/sleepy/hold.png',
+  wakeGifPath: '/assets/kanshan/sleepy/wake.gif',
+} as const;
+
 export interface KanshanAssetSpec {
   state: KanshanState;
   gifFileName: string;
@@ -35,6 +41,8 @@ export const FSM_TIMINGS = {
   SLEEPY_IDLE_MS: 180_000,
   SLEEPY_MANUAL_MIN_MS: 60_000,
   SLEEPY_MANUAL_MAX_MS: 180_000,
+  SLEEPY_ENTER_MS: 2450,
+  SLEEPY_WAKE_MS: 1600,
   CONFUSED_MS: 800,
   DRIBBLING_MS: 3000,
   TRANSITION_REST_MS: 600,
