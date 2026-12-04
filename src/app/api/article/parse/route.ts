@@ -9,9 +9,13 @@ import {
   normalizeParagraphText,
   purgeExpiredEphemeralArticles,
   upsertArticleWithParagraphs,
+  upsertViewpointCache,
 } from '@/lib/db';
-import { splitIntoSectionAwareParagraphs } from '@/lib/text';
-import { getZhihuRuntimeStatus } from '@/lib/zhihu';
+import { isZhihuInternalUrl, splitIntoSectionAwareParagraphs } from '@/lib/text';
+import {
+  extractZhihuArticleAndComments,
+  getZhihuRuntimeStatus,
+} from '@/lib/zhihu';
 
 export async function GET(req: NextRequest) {
   try {
@@ -88,6 +92,7 @@ export async function POST(req: NextRequest) {
 
     const url = body.url?.trim() || '';
     const rawContent = body.raw_content?.trim() || '';
+    const isZhihuLink = isZhihuInternalUrl(url);
     const rawSessionId = body.sessionId || req.headers.get('x-kanshan-session-id');
     const ownerCtx = resolveArticleOwnerContext(req, rawSessionId);
     if (!ownerCtx.ownerKey) {
@@ -109,13 +114,29 @@ export async function POST(req: NextRequest) {
           paragraphs: existingByUrl.paragraphs,
           isNew: false,
           isEphemeral: existingByUrl.article.is_ephemeral === 1,
+          isZhihuLink,
+          extractedCommentsCount: 0,
           mode: useDemoMode ? 'offline_demo' : 'live',
         });
       }
     }
 
-    if (!rawContent) {
-      if (!useDemoMode && !runtimeStatus.zhihuApiKeyConfigured) {
+    let extracted: Awaited<ReturnType<typeof extractZhihuArticleAndComments>> | null =
+      null;
+    if (isZhihuLink) {
+      extracted = await extractZhihuArticleAndComments({
+        url,
+        title: body.title,
+        rawContent,
+        demoMode: useDemoMode,
+      });
+    }
+
+    const effectiveContent =
+      rawContent || extracted?.fetchedContentText?.trim() || '';
+
+    if (!effectiveContent) {
+      if (isZhihuLink && !useDemoMode && !runtimeStatus.zhihuApiKeyConfigured) {
         return NextResponse.json(
           {
             error:
@@ -128,17 +149,22 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json(
         {
-          error:
-            '请粘贴需要同频共读的文章正文（按空行或换行自动分段生成 SHA-256 段落指纹），或直接选择顶部预热示范长文。',
+          error: isZhihuLink
+            ? '暂未直接拉取到该知乎链接的完整正文，请将原文内容粘贴到下方正文框后一起导入（站内评论仍将自动提取）。'
+            : '请粘贴需要共读的文章正文（按语义自动分段生成 SHA-256 段落指纹），或直接选择顶部精选长文。',
           needsRawContent: true,
         },
         { status: 400 }
       );
     }
 
-    const normalizedRaw = normalizeParagraphText(rawContent);
+    const normalizedRaw = normalizeParagraphText(effectiveContent);
     const splitParagraphs =
-      normalizedRaw.length >= 12 ? splitIntoSectionAwareParagraphs(rawContent) : [];
+      normalizedRaw.length >= 12
+        ? splitIntoSectionAwareParagraphs(effectiveContent, {
+            restoreFlattenedSpaces: !rawContent && Boolean(extracted?.fetchedContentText),
+          })
+        : [];
 
     if (splitParagraphs.length === 0) {
       return NextResponse.json(
@@ -151,11 +177,18 @@ export async function POST(req: NextRequest) {
 
     const title =
       body.title?.trim() ||
+      extracted?.fetchedTitle?.trim() ||
       (splitParagraphs[0].length > 28
         ? `${splitParagraphs[0].slice(0, 28)}…`
         : splitParagraphs[0]);
-    const authorName = body.author_name?.trim() || '知乎同频共读投稿';
-    const authorBadge = body.author_badge?.trim() || '自定义解析长文';
+    const authorName =
+      body.author_name?.trim() ||
+      extracted?.fetchedAuthorName?.trim() ||
+      (isZhihuLink ? '知乎答主' : '个人文章导入');
+    const authorBadge =
+      body.author_badge?.trim() ||
+      extracted?.fetchedAuthorBadge?.trim() ||
+      (isZhihuLink ? '知乎站内链接解析' : '个人私密共读');
     const articleId = computeArticleIdFromUrlOrTitle(
       `${ownerCtx.ownerKey}:${url || title}`
     );
@@ -173,11 +206,30 @@ export async function POST(req: NextRequest) {
       paragraphs: splitParagraphs.map((content) => ({ content })),
     });
 
+    const extractedComments = extracted?.comments ?? [];
+    if (isZhihuLink && extractedComments.length > 0) {
+      saved.paragraphs.forEach((p, idx) => {
+        const c1 = extractedComments[idx % extractedComments.length];
+        const c2 =
+          extractedComments[(idx + 1) % extractedComments.length] ?? c1;
+        upsertViewpointCache({
+          paragraphId: p.id,
+          supportQuote: c1.quote,
+          supportAuthor: c1.author,
+          counterQuote: c2.quote,
+          counterAuthor: c2.author,
+          sourceTier: 'zhihu_search',
+        });
+      });
+    }
+
     return NextResponse.json({
       article: saved.article,
       paragraphs: saved.paragraphs,
       isNew: true,
       isEphemeral: ownerCtx.isEphemeral,
+      isZhihuLink,
+      extractedCommentsCount: extractedComments.length,
       mode: useDemoMode ? 'offline_demo' : 'live',
     });
   } catch (err) {

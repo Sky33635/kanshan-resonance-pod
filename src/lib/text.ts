@@ -174,3 +174,33 @@ export function splitIntoSectionAwareParagraphs(
 
   return paragraphs.length > 0 ? paragraphs : [normalized];
 }
+
+export function isZhihuInternalUrl(url?: string | null): boolean {
+  const trimmed = url?.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'zhihu.com' || host.endsWith('.zhihu.com');
+  } catch {
+    return false;
+  }
+}
+
+export function extractZhihuUrlIds(url?: string | null): {
+  questionId?: string;
+  answerId?: string;
+  articleId?: string;
+} {
+  if (!isZhihuInternalUrl(url)) return {};
+  const raw = url!.trim();
+  const qMatch = raw.match(/\/question\/(\d+)/i);
+  const aMatch = raw.match(/\/answer\/(\d+)/i);
+  const pMatch = raw.match(/\/p\/(\d+)/i);
+  return {
+    questionId: qMatch?.[1],
+    answerId: aMatch?.[1],
+    articleId: pMatch?.[1],
+  };
+}

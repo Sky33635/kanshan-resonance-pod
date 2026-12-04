@@ -207,15 +207,8 @@ async function main(): Promise<void> {
           ? `原帖评论区 · 来自《${chosen.Title.slice(0, 16)}》`
           : peerAnswers[1]?.author || peerAnswers[0]?.author || '知乎同题答主';
 
+      // Do not duplicate original post comments into time_capsules; they live in support_quote/counter_quote
       const capsules: RealZhihuSeedArticle['paragraphs'][number]['capsules'] = [];
-      if (postComments[idx]) {
-        capsules.push({
-          signal_type: idx % 3 === 1 ? 'debate' : 'resonance',
-          content: Array.from(postComments[idx]).slice(0, 138).join(''),
-          reader_alias: '原帖精选评论',
-          is_verified_zhihu: true,
-        });
-      }
 
       return {
         content,

@@ -52,6 +52,7 @@ interface KanshanPodProps {
   chatMessages: KanshanChatMessageRecord[];
   isChatting: boolean;
   activeDrawerTab: 'chat' | 'resonance';
+  showResonancePanel?: boolean;
   isMemoryPersistent: boolean;
   onChangeDrawerTab: (tab: 'chat' | 'resonance') => void;
   onSendChat: (message: string) => Promise<{ ok: boolean; error?: string }>;
@@ -138,6 +139,7 @@ export default function KanshanPod({
   chatMessages,
   isChatting,
   activeDrawerTab,
+  showResonancePanel = true,
   isMemoryPersistent,
   onChangeDrawerTab,
   onSendChat,
@@ -170,6 +172,7 @@ export default function KanshanPod({
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const asset = KANSHAN_ASSETS[kanshanState];
+  const visibleCapsules = capsules.filter((cap) => cap.reader_alias !== '原帖精选评论');
   const useFallbackSvg = Boolean(gifFailed[kanshanState]);
   const charCount = Array.from(draftContent.trim()).length;
   const chatCharCount = Array.from(chatInput.trim()).length;
@@ -460,7 +463,7 @@ export default function KanshanPod({
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <BookOpenCheck className="h-3.5 w-3.5 text-[#0066FF]" />
                 <span>
-                  长时记忆 · 已记住 {readingMemories.length} 篇浏览文章
+                  已记住 {readingMemories.length} 篇浏览文章
                 </span>
                 <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-400">
                   {isMemoryPersistent ? '账号持久化' : '本次会话记忆'}
@@ -502,35 +505,42 @@ export default function KanshanPod({
 
       {/* Scrollable Companion Drawer with Chat & Resonance Tabs */}
       <div className="flex min-h-[380px] shrink-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:min-h-[400px]">
-        {/* Tab Bar */}
-        <div className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 p-1.5">
-          <button
-            type="button"
-            onClick={() => onChangeDrawerTab('chat')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
-              activeDrawerTab === 'chat'
-                ? 'bg-white text-[#0066FF] shadow-xs'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
+        {/* Tab Bar (or standalone chat header when resonance panel is hidden for non-Zhihu self-imports) */}
+        {showResonancePanel ? (
+          <div className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 p-1.5">
+            <button
+              type="button"
+              onClick={() => onChangeDrawerTab('chat')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                activeDrawerTab === 'chat'
+                  ? 'bg-white text-[#0066FF] shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <MessageCircleHeart className="h-3.5 w-3.5" />
+              和看山聊聊
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeDrawerTab('resonance')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                activeDrawerTab === 'resonance'
+                  ? 'bg-white text-[#0066FF] shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              同频胶囊 & 观点
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center gap-1.5 border-b border-slate-100 bg-slate-50/60 py-2.5 text-xs font-semibold text-[#0066FF]">
             <MessageCircleHeart className="h-3.5 w-3.5" />
             和看山聊聊
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeDrawerTab('resonance')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
-              activeDrawerTab === 'resonance'
-                ? 'bg-white text-[#0066FF] shadow-xs'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            同频胶囊 & 观点
-          </button>
-        </div>
+          </div>
+        )}
 
-        {activeDrawerTab === 'chat' ? (
+        {!showResonancePanel || activeDrawerTab === 'chat' ? (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Chat Message Stream */}
             <div className="kanshan-scroll flex-1 space-y-3 overflow-y-auto p-4">
@@ -677,7 +687,7 @@ export default function KanshanPod({
                         </span>
                       )}
                     </span>
-                    <span>{capsules.length} 只时间胶囊</span>
+                    <span>{visibleCapsules.length} 只时间胶囊</span>
                   </div>
                   <p className="text-xs leading-relaxed text-slate-700">
                     {paragraphSummary || '正在为你凝练本段核心观点…'}
@@ -696,12 +706,12 @@ export default function KanshanPod({
                   </div>
 
                   <div className="space-y-2.5">
-                    {capsules.length === 0 ? (
+                    {visibleCapsules.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
                         这一段还没有时间胶囊，成为第一位封存思考的人吧！
                       </p>
                     ) : (
-                      capsules.map((cap) => {
+                      visibleCapsules.map((cap) => {
                         const meta = SIGNAL_META[cap.signal_type] || SIGNAL_META.resonance;
                         const Icon = meta.Icon;
                         return (
@@ -740,7 +750,7 @@ export default function KanshanPod({
                     className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
                   >
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-700">投递我的时间胶囊</span>
+                      <span className="text-xs font-semibold text-slate-700">留下我的时间胶囊</span>
                       <div className="flex items-center gap-1">
                         {(['resonance', 'confused', 'debate'] as SignalType[]).map((st) => {
                           const meta = SIGNAL_META[st];

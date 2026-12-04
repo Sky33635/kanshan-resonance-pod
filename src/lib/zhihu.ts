@@ -10,6 +10,7 @@ import {
   summarizeParagraphWithAgnes,
   synthesizeViewpointsWithAgnes,
 } from './agnes';
+import { extractZhihuUrlIds } from './text';
 
 export const DAILY_QUOTA_LIMITS = {
   SEARCH_LIMIT: 5000,
@@ -564,6 +565,165 @@ async function fetchZhihuZhidaSynthesis(
     supportAuthor: '知乎直答 · 站内高赞提炼 #1',
     counterQuote: line2,
     counterAuthor: '知乎直答 · 站内高赞提炼 #2',
+  };
+}
+
+export interface ExtractedZhihuContentResult {
+  fetchedTitle?: string;
+  fetchedAuthorName?: string;
+  fetchedAuthorBadge?: string;
+  fetchedContentText?: string;
+  comments: Array<{ quote: string; author: string }>;
+}
+
+function cleanZhihuCommentText(raw: string): string {
+  return stripEmTags(raw.replace(/<[^>]+>/g, ' ').replace(/\[[^\]]{1,8}\]/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Automatically extracts on-site Zhihu comments (and article body when missing)
+ * for internal zhihu.com / zhuanlan.zhihu.com links.
+ */
+export async function extractZhihuArticleAndComments(params: {
+  url: string;
+  title?: string;
+  rawContent?: string;
+  demoMode?: boolean;
+}): Promise<ExtractedZhihuContentResult> {
+  const { questionId, answerId, articleId } = extractZhihuUrlIds(params.url);
+  const comments: Array<{ quote: string; author: string }> = [];
+  const seenQuotes = new Set<string>();
+
+  const pushComment = (rawText: string, author: string) => {
+    const cleaned = cleanZhihuCommentText(rawText);
+    if (Array.from(cleaned).length < 8) return;
+    const quote = Array.from(cleaned).slice(0, 130).join('');
+    if (seenQuotes.has(quote)) return;
+    seenQuotes.add(quote);
+    comments.push({ quote, author });
+  };
+
+  let fetchedTitle: string | undefined;
+  let fetchedAuthorName: string | undefined;
+  let fetchedAuthorBadge: string | undefined;
+  let fetchedContentText: string | undefined;
+
+  // Source 1: Zhihu Open Platform search API
+  if (getZhihuAccessSecret() && !params.demoMode) {
+    try {
+      const cleanTitle = params.title?.trim() || '';
+      const cleanBody = cleanZhihuCommentText(params.rawContent || '');
+      const query =
+        Array.from(cleanTitle).length >= 6
+          ? cleanTitle.slice(0, 40)
+          : Array.from(cleanBody).length >= 12
+            ? cleanBody.slice(0, 40)
+            : params.url;
+
+      const items = await searchZhihuContent(query, 8);
+      const exactMatch =
+        items.find(
+          (it) =>
+            (answerId && it.Url?.includes(`/answer/${answerId}`)) ||
+            (articleId && it.Url?.includes(`/p/${articleId}`)) ||
+            (questionId && it.Url?.includes(`/question/${questionId}`))
+        ) ?? items[0];
+
+      if (exactMatch) {
+        const isUrlMatched = Boolean(
+          (answerId && exactMatch.Url?.includes(`/answer/${answerId}`)) ||
+            (articleId && exactMatch.Url?.includes(`/p/${articleId}`)) ||
+            (questionId && exactMatch.Url?.includes(`/question/${questionId}`))
+        );
+
+        if (isUrlMatched || !params.rawContent?.trim()) {
+          fetchedTitle = exactMatch.Title || undefined;
+          fetchedAuthorName = exactMatch.AuthorName || undefined;
+          fetchedAuthorBadge =
+            exactMatch.AuthorBadgeText ||
+            (exactMatch.VoteUpCount ? `${exactMatch.VoteUpCount} 赞同` : undefined);
+          fetchedContentText = exactMatch.ContentText || undefined;
+        }
+
+        for (const c of exactMatch.CommentInfoList ?? []) {
+          pushComment(
+            c.Content || '',
+            `知乎原帖评论 · 来自《${(exactMatch.Title || cleanTitle || '知乎原帖').slice(0, 16)}》`
+          );
+        }
+      }
+
+      if (comments.length < 2) {
+        for (const item of items) {
+          for (const c of item.CommentInfoList ?? []) {
+            pushComment(
+              c.Content || '',
+              `知乎站内评论 · 来自《${(item.Title || '知乎讨论').slice(0, 16)}》`
+            );
+            if (comments.length >= 6) break;
+          }
+          if (comments.length >= 6) break;
+        }
+      }
+
+      if (comments.length < 2) {
+        for (const item of items) {
+          if (item.ContentText) {
+            pushComment(
+              item.ContentText,
+              `${item.AuthorName || '知乎答主'} · ${item.VoteUpCount || 0} 赞同`
+            );
+          }
+          if (comments.length >= 6) break;
+        }
+      }
+    } catch {
+      // Ignore upstream errors so importing never blocks user flow
+    }
+  }
+
+  // Source 2: Best-effort Zhihu public v4 root_comments endpoint when still < 2 comments
+  if (comments.length < 2 && (answerId || articleId)) {
+    try {
+      const endpoint = answerId
+        ? `https://www.zhihu.com/api/v4/answers/${answerId}/root_comments?order=normal&limit=10&status=open`
+        : `https://www.zhihu.com/api/v4/articles/${articleId}/root_comments?order=normal&limit=10&status=open`;
+      const res = await fetch(endpoint, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; KanshanResonancePod/1.0)',
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          data?: Array<{
+            content?: string;
+            author?: { member?: { name?: string } };
+          }>;
+        };
+        for (const row of json.data ?? []) {
+          const commenter = row.author?.member?.name?.trim();
+          pushComment(
+            row.content || '',
+            commenter ? `知友「${commenter}」· 原帖评论` : '知乎原帖评论区'
+          );
+          if (comments.length >= 6) break;
+        }
+      }
+    } catch {
+      // Silently ignore 401/403/timeout on public v4 comments
+    }
+  }
+
+  return {
+    fetchedTitle,
+    fetchedAuthorName,
+    fetchedAuthorBadge,
+    fetchedContentText,
+    comments,
   };
 }
 

@@ -6,6 +6,7 @@ import {
   getParagraphById,
   type SignalType,
 } from '@/lib/db';
+import { isZhihuInternalUrl } from '@/lib/text';
 import {
   resolveViewpointForParagraph,
   summarizeParagraphWithMeta,
@@ -63,8 +64,24 @@ async function handleQuery(params: {
 
   const articleBundle = getArticleWithParagraphs(paragraph.article_id);
   const articleTitle = articleBundle?.article.title ?? '知乎精选长文';
+  const isSelfImportedNonZhihu =
+    articleBundle &&
+    articleBundle.article.is_prewarmed === 0 &&
+    !isZhihuInternalUrl(articleBundle.article.source_url);
 
-  const capsules = getCapsulesByParagraph(paragraphId, 30);
+  if (isSelfImportedNonZhihu) {
+    return NextResponse.json({
+      paragraph,
+      paragraphSummary: null,
+      paragraphSummarySource: null,
+      capsules: [],
+      viewpoint: null,
+    });
+  }
+
+  const capsules = getCapsulesByParagraph(paragraphId, 30).filter(
+    (cap) => cap.reader_alias !== '原帖精选评论'
+  );
   const [viewpoint, summaryResult] = await Promise.all([
     resolveViewpointForParagraph({
       paragraph,

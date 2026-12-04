@@ -33,6 +33,7 @@ import {
   type KanshanState,
 } from '@/lib/fsm';
 import type { ResolvedViewpointResponse, ZhihuRuntimeStatus } from '@/lib/zhihu';
+import { isZhihuInternalUrl } from '@/lib/text';
 
 interface AuthStatus {
   authenticated: boolean;
@@ -372,6 +373,9 @@ export default function HomePage() {
       setParagraphSummarySource(null);
       setCapsules([]);
       setViewpoint(null);
+      if (data.article.is_prewarmed === 0 && !isZhihuInternalUrl(data.article.source_url)) {
+        setActiveDrawerTab('chat');
+      }
       triggerGreeting(data.article.active_readers_count);
       void recordReadingMemory({
         articleId: data.article.id,
@@ -490,12 +494,21 @@ export default function HomePage() {
         bubbleOnStart,
       } = params;
 
+      const allowResonancePanel =
+        !currentArticle ||
+        currentArticle.is_prewarmed === 1 ||
+        isZhihuInternalUrl(currentArticle.source_url);
+
       clearFsmTimer();
       clearSleepyWakeTimer();
       kanshanStateRef.current = 'CONFUSED';
       resetSleepyTimer();
       setActiveParagraph(paragraph);
-      setActiveDrawerTab('resonance');
+      if (allowResonancePanel) {
+        setActiveDrawerTab('resonance');
+      } else {
+        setActiveDrawerTab('chat');
+      }
       setParagraphSummary(null);
       setParagraphSummarySource(null);
       setIsQuerying(true);
@@ -542,11 +555,15 @@ export default function HomePage() {
           setActiveParagraph(result.paragraph);
           setParagraphSummary(result.paragraphSummary ?? null);
           setParagraphSummarySource(result.paragraphSummarySource ?? null);
-          setCapsules(result.capsules);
-          setViewpoint(result.viewpoint);
+          setCapsules(allowResonancePanel ? result.capsules : []);
+          setViewpoint(allowResonancePanel ? result.viewpoint : null);
           kanshanStateRef.current = 'IDLE';
           setKanshanState('IDLE');
-          setBubbleText(getResonanceResultBubble(result.capsules.length));
+          setBubbleText(
+            allowResonancePanel
+              ? getResonanceResultBubble(result.capsules.length)
+              : '已为你标记这一段，想聊聊这段想法随时在下面发消息给我～'
+          );
           if (result.paragraphSummary && currentArticle) {
             void recordReadingMemory({
               articleId: currentArticle.id,
@@ -863,6 +880,11 @@ export default function HomePage() {
     [articles]
   );
 
+  const showResonancePanel =
+    !currentArticle ||
+    currentArticle.is_prewarmed === 1 ||
+    isZhihuInternalUrl(currentArticle.source_url);
+
   const litParagraphIds = useMemo(
     () =>
       paragraphs
@@ -1017,6 +1039,7 @@ export default function HomePage() {
             chatMessages={chatMessages}
             isChatting={isChatting}
             activeDrawerTab={activeDrawerTab}
+            showResonancePanel={showResonancePanel}
             isMemoryPersistent={authMode === 'zhihu'}
             onChangeDrawerTab={setActiveDrawerTab}
             onSendChat={handleSendChat}
@@ -1067,7 +1090,7 @@ export default function HomePage() {
         sessionId={ephemeralSessionId}
         authMode={authMode}
         onClose={() => setIsImportOpen(false)}
-        onParsed={(article, parsedParagraphs) => {
+        onParsed={(article, parsedParagraphs, meta) => {
           setArticles((prev) => [
             article,
             ...prev.filter((item) => item.id !== article.id),
@@ -1079,7 +1102,15 @@ export default function HomePage() {
           setParagraphSummarySource(null);
           setCapsules([]);
           setViewpoint(null);
+          if (article.is_prewarmed === 0 && !isZhihuInternalUrl(article.source_url)) {
+            setActiveDrawerTab('chat');
+          }
           triggerGreeting(article.active_readers_count);
+          if (meta?.extractedCommentsCount && meta.extractedCommentsCount > 0) {
+            setBubbleText(
+              `已自动提取 ${meta.extractedCommentsCount} 条知乎站内评论，点击任意段落即可查看站内高赞观点～`
+            );
+          }
           void recordReadingMemory({
             articleId: article.id,
             articleTitle: article.title,

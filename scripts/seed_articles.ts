@@ -951,6 +951,14 @@ function main(): void {
         if (pruned.changes > 0) {
           console.log(`[seed] 已清理 ${pruned.changes} 篇已下架的历史预热文章`);
         }
+        const removedOrigComments = db
+          .prepare(`DELETE FROM time_capsules WHERE reader_alias = '原帖精选评论'`)
+          .run();
+        if (removedOrigComments.changes > 0) {
+          console.log(
+            `[seed] 已从时间胶囊中移除 ${removedOrigComments.changes} 条与站内高赞观点重合的原帖精选评论`
+          );
+        }
         console.log(`[seed] 检测到精选长文库 (${parsed.length} 篇)，已切换为精选文学/哲理/专业专栏预热！`);
       }
     } catch {

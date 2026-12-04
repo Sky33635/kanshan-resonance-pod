@@ -173,7 +173,7 @@ export default function ArticleReader({
               <section
                 key={paragraph.id}
                 onClick={() => onSelectParagraph(paragraph)}
-                className={`group flex cursor-pointer items-start gap-4 rounded-xl border py-3.5 pl-1.5 pr-3 transition-all duration-150 sm:gap-6 sm:pl-2 sm:pr-5 ${
+                className={`group flex cursor-pointer items-stretch gap-4 rounded-xl border px-3 py-4 transition-all duration-150 sm:gap-5 sm:px-4 ${
                   isActive
                     ? 'border-[#0066FF]/40 bg-[#EBF3FF]/35 shadow-2xs'
                     : isLit
@@ -183,7 +183,7 @@ export default function ArticleReader({
               >
                 {/* Left Vertical Signal Lamp Rail */}
                 <div
-                  className="flex w-[68px] shrink-0 flex-col gap-1 pt-0.5 sm:w-[74px]"
+                  className="flex w-[96px] shrink-0 flex-col items-center justify-center gap-2 sm:w-[108px]"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {SIGNAL_BUTTONS.map(({ type, label, Icon, activeClass, idleClass, countKey }) => {
@@ -195,16 +195,16 @@ export default function ArticleReader({
                         type="button"
                         onClick={() => onToggleSignal(paragraph, type)}
                         title={isSelected ? '已点击，再次点击取消' : `点亮「${label}」`}
-                        className={`flex w-full items-center justify-between rounded-md border px-1.5 py-0.5 text-[10px] leading-tight font-medium transition active:scale-95 ${
+                        className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs leading-tight font-medium transition active:scale-95 ${
                           isSelected ? activeClass : idleClass
                         }`}
                       >
-                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
-                          <Icon className="h-2.5 w-2.5 shrink-0" />
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
                           {label}
                         </span>
                         <span
-                          className={`text-[9px] font-semibold tabular-nums ${
+                          className={`text-[11px] font-semibold tabular-nums ${
                             isSelected ? 'text-white/95' : 'text-slate-400'
                           }`}
                         >
@@ -216,7 +216,7 @@ export default function ArticleReader({
                 </div>
 
                 {/* Right Continuous Paragraph Body */}
-                <div className="min-w-0 flex-1 border-l border-slate-100/90 pl-3.5 sm:pl-5">
+                <div className="min-w-0 flex-1 border-l border-slate-100/90 pl-4 sm:pl-5">
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-slate-400">
                       第 {idx + 1} 段

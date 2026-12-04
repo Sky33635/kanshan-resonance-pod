@@ -10,7 +10,11 @@ interface ArticleImportModalProps {
   sessionId: string;
   authMode: 'zhihu' | 'demo' | 'guest';
   onClose: () => void;
-  onParsed: (article: ArticleRecord, paragraphs: ParagraphRecord[]) => void;
+  onParsed: (
+    article: ArticleRecord,
+    paragraphs: ParagraphRecord[],
+    meta?: { extractedCommentsCount?: number; isZhihuLink?: boolean }
+  ) => void;
 }
 
 const SAMPLE_ARTICLE = {
@@ -71,6 +75,8 @@ export default function ArticleImportModal({
       const data = (await res.json()) as {
         article?: ArticleRecord;
         paragraphs?: ParagraphRecord[];
+        extractedCommentsCount?: number;
+        isZhihuLink?: boolean;
         error?: string;
       };
 
@@ -79,7 +85,10 @@ export default function ArticleImportModal({
         return;
       }
 
-      onParsed(data.article, data.paragraphs);
+      onParsed(data.article, data.paragraphs, {
+        extractedCommentsCount: data.extractedCommentsCount,
+        isZhihuLink: data.isZhihuLink,
+      });
       onClose();
     } catch {
       setError('网络请求失败，请确认本地服务已启动');
@@ -133,6 +142,9 @@ export default function ArticleImportModal({
                 placeholder="https://www.zhihu.com/question/..."
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none"
               />
+              <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                填入知乎站内链接将自动提取站内评论并开启「同频胶囊 & 观点」；留空或导入站外文章则专注伴读，不显示该板块。
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
