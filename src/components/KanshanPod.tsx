@@ -395,10 +395,10 @@ export default function KanshanPod({
   }
 
   return (
-    <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]">
-      {/* Top KanShan 172x172 Animated Stage + Speech Bubble + Memory Chip */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <div className="mb-2 flex items-center justify-between">
+    <aside className="kanshan-scroll flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-0.5">
+      {/* Top Full-Width KanShan Animated Stage + Speech Bubble + Memory Chip */}
+      <div className="shrink-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex items-center justify-between px-4 pt-4 pb-2">
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-slate-900">看山同频舱</span>
             <span
@@ -420,10 +420,10 @@ export default function KanshanPod({
           </button>
         </div>
 
-        {/* Fixed 172px x 172px Clean Stage Container */}
-        <div className="relative mx-auto my-2 flex h-[172px] w-[172px] items-center justify-center overflow-hidden rounded-2xl border border-slate-100 bg-white">
+        {/* Full-Width Square Stage Filling Right Sidebar */}
+        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border-y border-slate-100 bg-white">
           <div
-            className={`pointer-events-none absolute inset-3 rounded-full bg-gradient-to-b ${asset.glowClass} blur-xl`}
+            className={`pointer-events-none absolute inset-4 rounded-full bg-gradient-to-b ${asset.glowClass} blur-xl`}
           />
           {/* Native <img> prevents Next.js image compression from stripping GIF frames */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -444,62 +444,64 @@ export default function KanshanPod({
           />
         </div>
 
-        {/* Speech Bubble */}
-        <div className="mt-2.5 rounded-xl border border-blue-100 bg-[#EBF3FF]/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
-          {bubbleText}
-        </div>
+        <div className="space-y-2.5 p-4 pt-3">
+          {/* Speech Bubble */}
+          <div className="rounded-xl border border-blue-100 bg-[#EBF3FF]/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+            {bubbleText}
+          </div>
 
-        {/* Long-Term Reading Memory Pill */}
-        <div className="mt-2.5">
-          <button
-            type="button"
-            onClick={() => setIsMemoryExpanded((prev) => !prev)}
-            className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-600 transition hover:border-[#0066FF]/30 hover:bg-[#EBF3FF]/40"
-          >
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <BookOpenCheck className="h-3.5 w-3.5 text-[#0066FF]" />
-              <span>
-                长时记忆 · 已记住 {readingMemories.length} 篇浏览文章
+          {/* Long-Term Reading Memory Pill */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setIsMemoryExpanded((prev) => !prev)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-600 transition hover:border-[#0066FF]/30 hover:bg-[#EBF3FF]/40"
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <BookOpenCheck className="h-3.5 w-3.5 text-[#0066FF]" />
+                <span>
+                  长时记忆 · 已记住 {readingMemories.length} 篇浏览文章
+                </span>
+                <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-400">
+                  {isMemoryPersistent ? '账号持久化' : '本次会话记忆'}
+                </span>
               </span>
-              <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-400">
-                {isMemoryPersistent ? '账号持久化' : '本次会话记忆'}
-              </span>
-            </span>
-            {isMemoryExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-            )}
-          </button>
-
-          {isMemoryExpanded && (
-            <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-2">
-              {readingMemories.length === 0 ? (
-                <p className="py-1 text-center text-[11px] text-slate-400">
-                  浏览过的文章会自动记录在这里，方便看山在聊天时帮你回顾。
-                </p>
+              {isMemoryExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
               ) : (
-                readingMemories.slice(0, 8).map((mem) => (
-                  <div
-                    key={mem.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] shadow-2xs"
-                  >
-                    <span className="truncate font-medium text-slate-700">
-                      《{mem.article_title}》
-                    </span>
-                    <span className="shrink-0 text-[10px] text-slate-400">
-                      {mem.view_count} 次
-                    </span>
-                  </div>
-                ))
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               )}
-            </div>
-          )}
+            </button>
+
+            {isMemoryExpanded && (
+              <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-2">
+                {readingMemories.length === 0 ? (
+                  <p className="py-1 text-center text-[11px] text-slate-400">
+                    浏览过的文章会自动记录在这里，方便看山在聊天时帮你回顾。
+                  </p>
+                ) : (
+                  readingMemories.slice(0, 8).map((mem) => (
+                    <div
+                      key={mem.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] shadow-2xs"
+                    >
+                      <span className="truncate font-medium text-slate-700">
+                        《{mem.article_title}》
+                      </span>
+                      <span className="shrink-0 text-[10px] text-slate-400">
+                        {mem.view_count} 次
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Scrollable Companion Drawer with Chat & Resonance Tabs */}
-      <div className="flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+      <div className="flex min-h-[380px] shrink-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:min-h-[400px]">
         {/* Tab Bar */}
         <div className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 p-1.5">
           <button

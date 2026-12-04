@@ -943,7 +943,15 @@ function main(): void {
       if (Array.isArray(parsed) && parsed.length > 0) {
         articlesToSeed = parsed;
         db.exec(`DELETE FROM articles WHERE id LIKE 'zhihu_demo_%';`);
-        console.log(`[seed] 检测到真实知乎原帖数据 (${parsed.length} 篇)，已切换为真实知乎数据预热！`);
+        const keepIds = parsed.map((a) => a.id);
+        const placeholders = keepIds.map(() => '?').join(', ');
+        const pruned = db
+          .prepare(`DELETE FROM articles WHERE is_prewarmed = 1 AND id NOT IN (${placeholders})`)
+          .run(...keepIds);
+        if (pruned.changes > 0) {
+          console.log(`[seed] 已清理 ${pruned.changes} 篇已下架的历史预热文章`);
+        }
+        console.log(`[seed] 检测到精选长文库 (${parsed.length} 篇)，已切换为精选文学/哲理/专业专栏预热！`);
       }
     } catch {
       console.warn('[seed] 读取 real_zhihu_articles.json 失败，回退内置示范数据');
@@ -971,20 +979,38 @@ function main(): void {
 
     const existingCapsuleRows = db
       .prepare(
-        `SELECT tc.content, tc.paragraph_id
+        `SELECT tc.id, tc.content, tc.paragraph_id, tc.reader_alias
          FROM time_capsules tc
          JOIN paragraphs p ON p.id = tc.paragraph_id
          WHERE p.article_id = ?`
       )
-      .all(articleInput.id) as Array<{ content: string; paragraph_id: string }>;
+      .all(articleInput.id) as Array<{
+        id: number;
+        content: string;
+        paragraph_id: string;
+        reader_alias: string;
+      }>;
 
-    const existingCapsuleContents = new Set(existingCapsuleRows.map((row) => row.content));
-    const capsuleCountByParagraph = new Map<string, number>();
+    // Remove outdated auto-seeded '原帖精选评论' rows that are no longer in the curated list
+    // while keeping matching rows untouched and preserving all user-created capsules.
+    const desiredContentsByPid = new Map<string, Set<string>>();
+    for (const pInput of articleInput.paragraphs) {
+      const pid = computeParagraphId(articleInput.id, pInput.content);
+      desiredContentsByPid.set(pid, new Set(pInput.capsules.map((c) => c.content)));
+    }
+
+    const deleteStaleSeedCapsule = db.prepare(`DELETE FROM time_capsules WHERE id = ?`);
+    const existingCapsuleContents = new Set<string>();
     for (const row of existingCapsuleRows) {
-      capsuleCountByParagraph.set(
-        row.paragraph_id,
-        (capsuleCountByParagraph.get(row.paragraph_id) ?? 0) + 1
-      );
+      const desiredSet = desiredContentsByPid.get(row.paragraph_id);
+      if (
+        row.reader_alias === '原帖精选评论' &&
+        (!desiredSet || !desiredSet.has(row.content))
+      ) {
+        deleteStaleSeedCapsule.run(row.id);
+        continue;
+      }
+      existingCapsuleContents.add(row.content);
     }
 
     articleInput.paragraphs.forEach((pInput) => {
@@ -999,19 +1025,17 @@ function main(): void {
       });
       totalViewpoints += 1;
 
-      if ((capsuleCountByParagraph.get(pid) ?? 0) === 0) {
-        for (const cap of pInput.capsules) {
-          if (!existingCapsuleContents.has(cap.content)) {
-            createTimeCapsule({
-              paragraphId: pid,
-              signalType: cap.signal_type,
-              content: cap.content,
-              readerAlias: cap.reader_alias,
-              isVerifiedZhihu: cap.is_verified_zhihu,
-            });
-            existingCapsuleContents.add(cap.content);
-            totalCapsulesAdded += 1;
-          }
+      for (const cap of pInput.capsules) {
+        if (!existingCapsuleContents.has(cap.content)) {
+          createTimeCapsule({
+            paragraphId: pid,
+            signalType: cap.signal_type,
+            content: cap.content,
+            readerAlias: cap.reader_alias,
+            isVerifiedZhihu: cap.is_verified_zhihu,
+          });
+          existingCapsuleContents.add(cap.content);
+          totalCapsulesAdded += 1;
         }
       }
     });
