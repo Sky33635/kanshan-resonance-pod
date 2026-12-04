@@ -705,6 +705,12 @@ export default function HomePage() {
   async function handleSendChat(
     message: string
   ): Promise<{ ok: boolean; error?: string }> {
+    if (kanshanStateRef.current === 'SLEEPY') {
+      return {
+        ok: false,
+        error: '看山正在小憩打盹中，请先点击「唤醒看山」再发消息哦～',
+      };
+    }
     const trimmed = message.trim();
     if (!trimmed) return { ok: false, error: '请先输入内容哦～' };
 

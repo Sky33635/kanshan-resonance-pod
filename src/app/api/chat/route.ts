@@ -10,9 +10,14 @@ import {
 import {
   buildFallbackKanshanReply,
   buildKanshanChatMessages,
+  cleanStoredKanshanReply,
   parseKanshanChatReply,
   sanitizeUserChatInput,
 } from '@/lib/kanshan-prompt';
+import {
+  lookupKnowledgeViaZhihuApi,
+  shouldTriggerKnowledgeLookup,
+} from '@/lib/zhihu';
 
 const CHAT_RATE_WINDOW_MS = 60_000;
 const CHAT_RATE_MAX_PER_WINDOW = 15;
@@ -41,7 +46,11 @@ export async function GET(req: NextRequest) {
     const agnesConfig = getAgnesConfig();
 
     const messages = ownerCtx.ownerKey
-      ? listKanshanChatMessages(ownerCtx.ownerKey, 20)
+      ? listKanshanChatMessages(ownerCtx.ownerKey, 20).map((msg) =>
+          msg.role === 'assistant'
+            ? { ...msg, content: cleanStoredKanshanReply(msg.content) }
+            : msg
+        )
       : [];
     const memories = ownerCtx.ownerKey
       ? listUserReadingMemory(ownerCtx.ownerKey, 12)
@@ -105,7 +114,12 @@ export async function POST(req: NextRequest) {
     }
 
     const readingMemories = listUserReadingMemory(ownerCtx.ownerKey, 8);
-    const recentHistory = listKanshanChatMessages(ownerCtx.ownerKey, 6);
+    const recentHistory = listKanshanChatMessages(ownerCtx.ownerKey, 6).map(
+      (msg) =>
+        msg.role === 'assistant'
+          ? { ...msg, content: cleanStoredKanshanReply(msg.content) }
+          : msg
+    );
 
     appendKanshanChatMessage({
       ownerKey: ownerCtx.ownerKey,
@@ -115,6 +129,15 @@ export async function POST(req: NextRequest) {
       articleId: body.articleId,
       isEphemeral: ownerCtx.isEphemeral,
     });
+
+    let webSearchContext: Awaited<ReturnType<typeof lookupKnowledgeViaZhihuApi>> = null;
+    if (shouldTriggerKnowledgeLookup(sanitizedMessage)) {
+      try {
+        webSearchContext = await lookupKnowledgeViaZhihuApi(sanitizedMessage);
+      } catch {
+        webSearchContext = null;
+      }
+    }
 
     const promptMessages = buildKanshanChatMessages({
       userMessage: sanitizedMessage,
@@ -127,6 +150,7 @@ export async function POST(req: NextRequest) {
         : null,
       readingMemories,
       recentHistory,
+      webSearchContext,
     });
 
     let source: 'agnes' | 'fallback' = 'fallback';
@@ -165,6 +189,8 @@ export async function POST(req: NextRequest) {
       message: savedAssistant,
       memoriesCount: readingMemories.length,
       source,
+      webSearchUsed: Boolean(webSearchContext && webSearchContext.items.length > 0),
+      webSearchSource: webSearchContext?.source ?? null,
     });
   } catch (err) {
     return NextResponse.json(

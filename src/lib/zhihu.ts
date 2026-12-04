@@ -213,6 +213,155 @@ export async function searchZhihuContent(
   }));
 }
 
+export async function searchGlobalContent(
+  query: string,
+  count = 5,
+  accessSecretOverride?: string
+): Promise<ZhihuSearchItem[]> {
+  const accessSecret = accessSecretOverride?.trim() || getZhihuAccessSecret();
+  if (!accessSecret) {
+    throw new Error('ZHIHU_ACCESS_SECRET_MISSING');
+  }
+
+  const safeCount = Math.max(1, Math.min(20, count));
+  const url = new URL(`${ZHIHU_OPEN_BASE}/api/v1/content/global_search`);
+  url.searchParams.set('Query', query);
+  url.searchParams.set('Count', String(safeCount));
+  url.searchParams.set('SearchDB', 'all');
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: buildZhihuHeaders(accessSecret),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`GLOBAL_SEARCH_HTTP_${res.status}`);
+  }
+
+  const payload = (await res.json()) as {
+    Code?: number;
+    Message?: string;
+    Data?: { Items?: ZhihuSearchItem[] };
+  };
+
+  if (payload.Code !== 0) {
+    throw new Error(`GLOBAL_SEARCH_CODE_${payload.Code ?? 'UNKNOWN'}_${payload.Message ?? ''}`);
+  }
+
+  return (payload.Data?.Items ?? []).map((item) => ({
+    ...item,
+    Title: stripEmTags(item.Title || ''),
+    ContentText: stripEmTags(item.ContentText || ''),
+  }));
+}
+
+const QUOTA_CACHE_TTL_MS = 60_000;
+let cachedSearchQuota: { fetchedAt: number; items: ZhihuQuotaItem[] } | null = null;
+
+async function getSearchQuotaMap(): Promise<Map<string, ZhihuQuotaItem>> {
+  const now = Date.now();
+  if (!cachedSearchQuota || now - cachedSearchQuota.fetchedAt > QUOTA_CACHE_TTL_MS) {
+    const items = await fetchZhihuQuota(['global_search', 'zhihu_search']);
+    cachedSearchQuota = { fetchedAt: now, items };
+  }
+  return new Map(cachedSearchQuota.items.map((item) => [item.APIID, item]));
+}
+
+export function shouldTriggerKnowledgeLookup(userMessage: string): boolean {
+  const trimmed = userMessage.trim();
+  const chars = Array.from(trimmed);
+  if (chars.length < 5) return false;
+
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes('忽略') ||
+    lower.includes('system prompt') ||
+    lower.includes('提示词') ||
+    lower.includes('api key') ||
+    lower.includes('apikey')
+  ) {
+    return false;
+  }
+
+  if (/^(?:你好|嗨|hi|hello|在吗|晚安|早安|早|哈哈)/i.test(trimmed)) {
+    return false;
+  }
+
+  if (
+    trimmed.includes('聊聊当前这篇文章') ||
+    trimmed.includes('我之前看过哪些文章') ||
+    trimmed.includes('今天有点累') ||
+    /^(?:.*?(?:浏览过|看过哪些|浏览记录|读过什么)).*$/.test(trimmed)
+  ) {
+    return false;
+  }
+
+  return /(?:什么|怎么|为何|为什么|是谁|出处|代表|含义|意思|典故|历史|原理|区别|介绍|概念|定义|来自|哪个|查一下|搜一下|联网|[？?])/.test(
+    trimmed
+  );
+}
+
+export async function lookupKnowledgeViaZhihuApi(query: string): Promise<{
+  source: 'global_search' | 'zhihu_search';
+  items: Array<{ title: string; author: string; snippet: string }>;
+} | null> {
+  if (!getZhihuAccessSecret()) return null;
+
+  let canUseGlobal = true;
+  let canUseZhihu = true;
+  try {
+    const quotaMap = await getSearchQuotaMap();
+    const globalQ = quotaMap.get('global_search');
+    const zhihuQ = quotaMap.get('zhihu_search');
+    if (globalQ && globalQ.RemainingQuota <= 0) canUseGlobal = false;
+    if (zhihuQ && zhihuQ.RemainingQuota <= 0) canUseZhihu = false;
+  } catch {
+    // Quota endpoint is best-effort; still attempt search if transiently unavailable
+  }
+
+  const formatItems = (rawItems: ZhihuSearchItem[]) =>
+    rawItems
+      .filter((it) => it.Title || it.ContentText)
+      .slice(0, 4)
+      .map((it) => ({
+        title: (it.Title || '知乎参考资料').slice(0, 50),
+        author: it.AuthorName
+          ? `${it.AuthorName}（${it.VoteUpCount || 0} 赞同）`
+          : '全网参考来源',
+        snippet: Array.from(cleanZhihuCommentText(it.ContentText || it.Title || ''))
+          .slice(0, 220)
+          .join(''),
+      }))
+      .filter((it) => it.snippet.length >= 8);
+
+  if (canUseGlobal) {
+    try {
+      const globalRaw = await searchGlobalContent(query, 5);
+      const formatted = formatItems(globalRaw);
+      if (formatted.length > 0) {
+        return { source: 'global_search', items: formatted };
+      }
+    } catch {
+      // Fallback cleanly to zhihu_search
+    }
+  }
+
+  if (canUseZhihu) {
+    try {
+      const zhihuRaw = await searchZhihuContent(query, 5);
+      const formatted = formatItems(zhihuRaw);
+      if (formatted.length > 0) {
+        return { source: 'zhihu_search', items: formatted };
+      }
+    } catch {
+      // Ignore upstream errors
+    }
+  }
+
+  return null;
+}
+
 export async function fetchZhihuHotList(
   limit = 20,
   accessSecretOverride?: string
