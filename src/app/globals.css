@@ -8,6 +8,10 @@
       'Microsoft YaHei', 'Noto Sans SC', sans-serif;
     scroll-behavior: smooth;
   }
+
+  html.dark {
+    color-scheme: dark;
+  }
 }
 
 /* Custom subtle scrollbar for resonance drawer */
@@ -26,4 +30,12 @@
 
 .kanshan-scroll::-webkit-scrollbar-thumb:hover {
   background-color: rgba(100, 116, 139, 0.55);
+}
+
+html.dark .kanshan-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.45);
+}
+
+html.dark .kanshan-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.65);
 }

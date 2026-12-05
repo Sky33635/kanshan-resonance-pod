@@ -5,9 +5,11 @@ import {
   BadgeCheck,
   BookMarked,
   LogIn,
+  Moon,
   PlusCircle,
   Radio,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import ArticleImportModal from '@/components/ArticleImportModal';
 import ArticleReader, { ArticleHeader } from '@/components/ArticleReader';
@@ -44,6 +46,7 @@ interface AuthStatus {
 const USER_SIGNALS_STORAGE_KEY = 'kanshan_user_signals_v1';
 const FOLLOWED_AUTHORS_STORAGE_KEY = 'kanshan_followed_authors_v1';
 const PENDING_FOLLOW_SESSION_KEY = 'kanshan_pending_follow_author_v1';
+const THEME_STORAGE_KEY = 'kanshan_theme_v1';
 
 function createEphemeralSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -92,6 +95,7 @@ export default function HomePage() {
   const [chatMessages, setChatMessages] = useState<KanshanChatMessageRecord[]>([]);
   const [isChatting, setIsChatting] = useState(false);
   const [activeDrawerTab, setActiveDrawerTab] = useState<'chat' | 'resonance'>('chat');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   const fsmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -144,9 +148,25 @@ export default function HomePage() {
           setFollowedAuthorsByUser(parsedFollows);
         }
       }
+      setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
     } catch {
       // ignore storage errors
     }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: 'light' | 'dark' = prev === 'dark' ? 'light' : 'dark';
+      const isDark = next === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.style.colorScheme = next;
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   }, []);
 
   const persistUserSignals = useCallback((next: Record<string, SignalType[]>) => {
@@ -904,9 +924,9 @@ export default function HomePage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F8FA]">
+    <div className="min-h-screen bg-[#F6F8FA] transition-colors duration-200 dark:bg-[#0B1120]">
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/90">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0066FF] text-white shadow-sm">
@@ -914,14 +934,14 @@ export default function HomePage() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-base font-bold tracking-tight text-slate-900">
+                <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
                   看山同频舱
                 </span>
-                <span className="hidden rounded-full bg-[#EBF3FF] px-2 py-0.5 text-[11px] font-semibold text-[#0066FF] sm:inline">
+                <span className="hidden rounded-full bg-[#EBF3FF] px-2 py-0.5 text-[11px] font-semibold text-[#0066FF] dark:bg-[#0066FF]/20 dark:text-sky-300 sm:inline">
                   知乎灵魂共振器
                 </span>
                 {demoMode && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                     离线演示模式（Demo Fallback）
                   </span>
                 )}
@@ -932,11 +952,11 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-2">
             {/* Prewarmed / Parsed Article Switcher */}
             <div className="flex items-center gap-1.5">
-              <BookMarked className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <BookMarked className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
               <select
                 value={currentArticle?.id || ''}
                 onChange={(e) => void loadArticleById(e.target.value)}
-                className="max-w-[230px] truncate rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-3 text-xs font-medium text-slate-700 focus:border-[#0066FF] focus:outline-none sm:max-w-[300px]"
+                className="max-w-[230px] truncate rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-2.5 pr-3 text-xs font-medium text-slate-700 focus:border-[#0066FF] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:max-w-[300px]"
               >
                 <optgroup label="精选长文">
                   {prewarmedArticles.map((art) => (
@@ -969,7 +989,7 @@ export default function HomePage() {
                 getOrCreateSessionId();
                 setIsImportOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-400/50 dark:hover:text-sky-300"
             >
               <PlusCircle className="h-3.5 w-3.5" />
               解析新文章
@@ -978,17 +998,37 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => void handleZhihuLoginClick()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-400/50 dark:hover:text-sky-300"
             >
               {authStatus?.authenticated ? (
                 <>
-                  <BadgeCheck className="h-3.5 w-3.5 text-[#0066FF]" />
+                  <BadgeCheck className="h-3.5 w-3.5 text-[#0066FF] dark:text-sky-400" />
                   {authStatus.user?.name}
                 </>
               ) : (
                 <>
                   <LogIn className="h-3.5 w-3.5" />
                   知乎授权
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}
+              title={theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-400/50 dark:hover:text-sky-300"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span>浅色</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-slate-500" />
+                  <span>深色</span>
                 </>
               )}
             </button>
@@ -1005,7 +1045,7 @@ export default function HomePage() {
         </div>
 
         {authNotice && (
-          <div className="border-t border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">
+          <div className="border-t border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/60 dark:text-amber-200">
             {authNotice}
           </div>
         )}
@@ -1081,8 +1121,8 @@ export default function HomePage() {
           title="切换 Live API 与 Offline Demo 兜底模式"
           className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md transition ${
             demoMode
-              ? 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100'
-              : 'border-emerald-300 bg-emerald-50/95 text-emerald-900 hover:bg-emerald-100'
+              ? 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/90 dark:text-amber-200 dark:hover:bg-amber-900/90'
+              : 'border-emerald-300 bg-emerald-50/95 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-200 dark:hover:bg-emerald-900/90'
           }`}
         >
           <span
@@ -1092,7 +1132,7 @@ export default function HomePage() {
           />
           <span>{demoMode ? 'Offline Demo 模式' : 'Live API 模式'}</span>
           {!demoMode && !runtimeStatus?.zhihuApiKeyConfigured && (
-            <span className="text-[10px] font-normal text-amber-700">(未配 Key 将降级)</span>
+            <span className="text-[10px] font-normal text-amber-700 dark:text-amber-300">(未配 Key 将降级)</span>
           )}
         </button>
       </div>

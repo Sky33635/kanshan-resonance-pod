@@ -78,27 +78,27 @@ const SIGNAL_META: Record<
 > = {
   resonance: {
     label: '共鸣',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
-    composerActiveClass: 'border-rose-300 bg-rose-50 text-rose-700 ring-1 ring-rose-300',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70',
+    composerActiveClass: 'border-rose-300 bg-rose-50 text-rose-700 ring-1 ring-rose-300 dark:border-rose-500/70 dark:bg-rose-950/70 dark:text-rose-300 dark:ring-rose-500/50',
     composerIdleClass:
-      'border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600',
+      'border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-400/50 dark:hover:bg-rose-950/40 dark:hover:text-rose-300',
     Icon: Flame,
   },
   confused: {
     label: '疑惑',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    composerActiveClass: 'border-amber-300 bg-amber-50 text-amber-800 ring-1 ring-amber-300',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70',
+    composerActiveClass: 'border-amber-300 bg-amber-50 text-amber-800 ring-1 ring-amber-300 dark:border-amber-500/70 dark:bg-amber-950/70 dark:text-amber-300 dark:ring-amber-500/50',
     composerIdleClass:
-      'border-slate-200 bg-white text-slate-500 hover:border-amber-200 hover:bg-amber-50/50 hover:text-amber-700',
+      'border-slate-200 bg-white text-slate-500 hover:border-amber-200 hover:bg-amber-50/50 hover:text-amber-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-amber-400/50 dark:hover:bg-amber-950/40 dark:hover:text-amber-300',
     Icon: HelpCircle,
   },
   debate: {
     label: '杠一下',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/70',
     composerActiveClass:
-      'border-indigo-300 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300',
+      'border-indigo-300 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-300 dark:border-indigo-500/70 dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-500/50',
     composerIdleClass:
-      'border-slate-200 bg-white text-slate-500 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700',
+      'border-slate-200 bg-white text-slate-500 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-indigo-400/50 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300',
     Icon: MessageSquareWarning,
   },
 };
@@ -588,10 +588,10 @@ export default function KanshanPod({
   return (
     <aside className="kanshan-scroll flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-0.5">
       {/* Top Full-Width KanShan Animated Stage + Speech Bubble + Memory Chip */}
-      <div className="shrink-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+      <div className="shrink-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between px-4 pt-4 pb-2">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-slate-900">看山同频舱</span>
+            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">看山同频舱</span>
             <span
               className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white transition-colors"
               style={{ backgroundColor: asset.accentColor }}
@@ -604,7 +604,7 @@ export default function KanshanPod({
             type="button"
             onClick={kanshanState === 'SLEEPY' ? onWakeFromSleepy : onTriggerSleepyPreview}
             title="快捷键 Alt+S 让看山打个盹（持续 1~3 分钟）"
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-500 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700"
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-500 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-violet-400/50 dark:hover:bg-violet-950/60 dark:hover:text-violet-300"
           >
             <Moon className="h-3 w-3" />
             {kanshanState === 'SLEEPY' ? '唤醒看山' : 'Alt+S 瞌睡'}
@@ -612,7 +612,7 @@ export default function KanshanPod({
         </div>
 
         {/* Full-Width Square Stage Filling Right Sidebar (double-buffered for zero flicker) */}
-        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border-y border-slate-100 bg-white">
+        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border-y border-slate-100 bg-white dark:border-slate-800 dark:bg-[#EEF2F7]">
           <div
             className={`pointer-events-none absolute inset-4 rounded-full bg-gradient-to-b ${asset.glowClass} blur-xl`}
           />
@@ -651,7 +651,7 @@ export default function KanshanPod({
 
         <div className="space-y-2.5 p-4 pt-3">
           {/* Speech Bubble */}
-          <div className="rounded-xl border border-blue-100 bg-[#EBF3FF]/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+          <div className="rounded-xl border border-blue-100 bg-[#EBF3FF]/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-slate-200">
             {bubbleText}
           </div>
 
@@ -660,14 +660,14 @@ export default function KanshanPod({
             <button
               type="button"
               onClick={() => setIsMemoryExpanded((prev) => !prev)}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-600 transition hover:border-[#0066FF]/30 hover:bg-[#EBF3FF]/40"
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-600 transition hover:border-[#0066FF]/30 hover:bg-[#EBF3FF]/40 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:border-sky-500/40 dark:hover:bg-sky-950/40"
             >
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <BookOpenCheck className="h-3.5 w-3.5 text-[#0066FF]" />
+                <BookOpenCheck className="h-3.5 w-3.5 text-[#0066FF] dark:text-sky-400" />
                 <span>
                   已记住 {readingMemories.length} 篇浏览文章
                 </span>
-                <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-400">
+                <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-400 dark:bg-slate-900 dark:text-slate-400">
                   {isMemoryPersistent ? '账号持久化' : '本次会话记忆'}
                 </span>
               </span>
@@ -679,18 +679,18 @@ export default function KanshanPod({
             </button>
 
             {isMemoryExpanded && (
-              <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-2">
+              <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-2 dark:border-slate-800 dark:bg-slate-800/50">
                 {readingMemories.length === 0 ? (
-                  <p className="py-1 text-center text-[11px] text-slate-400">
+                  <p className="py-1 text-center text-[11px] text-slate-400 dark:text-slate-500">
                     浏览过的文章会自动记录在这里，方便看山在聊天时帮你回顾。
                   </p>
                 ) : (
                   readingMemories.slice(0, 8).map((mem) => (
                     <div
                       key={mem.id}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] shadow-2xs"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] shadow-2xs dark:bg-slate-900"
                     >
-                      <span className="truncate font-medium text-slate-700">
+                      <span className="truncate font-medium text-slate-700 dark:text-slate-200">
                         《{mem.article_title}》
                       </span>
                       <span className="shrink-0 text-[10px] text-slate-400">
@@ -706,17 +706,17 @@ export default function KanshanPod({
       </div>
 
       {/* Scrollable Companion Drawer with Chat & Resonance Tabs */}
-      <div className="flex min-h-[380px] shrink-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:min-h-[400px]">
+      <div className="flex min-h-[380px] shrink-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:min-h-[400px]">
         {/* Tab Bar (or standalone chat header when resonance panel is hidden for non-Zhihu self-imports) */}
         {showResonancePanel ? (
-          <div className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 p-1.5">
+          <div className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 p-1.5 dark:border-slate-800 dark:bg-slate-950/60">
             <button
               type="button"
               onClick={() => onChangeDrawerTab('chat')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
                 activeDrawerTab === 'chat'
-                  ? 'bg-white text-[#0066FF] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-white text-[#0066FF] shadow-xs dark:bg-slate-800 dark:text-sky-400'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
               <MessageCircleHeart className="h-3.5 w-3.5" />
@@ -727,8 +727,8 @@ export default function KanshanPod({
               onClick={() => onChangeDrawerTab('resonance')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
                 activeDrawerTab === 'resonance'
-                  ? 'bg-white text-[#0066FF] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-white text-[#0066FF] shadow-xs dark:bg-slate-800 dark:text-sky-400'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -736,7 +736,7 @@ export default function KanshanPod({
             </button>
           </div>
         ) : (
-          <div className="flex items-center justify-center gap-1.5 border-b border-slate-100 bg-slate-50/60 py-2.5 text-xs font-semibold text-[#0066FF]">
+          <div className="flex items-center justify-center gap-1.5 border-b border-slate-100 bg-slate-50/60 py-2.5 text-xs font-semibold text-[#0066FF] dark:border-slate-800 dark:bg-slate-950/60 dark:text-sky-400">
             <MessageCircleHeart className="h-3.5 w-3.5" />
             和看山聊聊
           </div>
@@ -747,11 +747,11 @@ export default function KanshanPod({
             {/* Chat Message Stream */}
             <div className="kanshan-scroll flex-1 space-y-3 overflow-y-auto p-4">
               {chatMessages.length === 0 ? (
-                <div className="rounded-xl border border-blue-100/80 bg-[#EBF3FF]/45 p-3.5 text-xs leading-relaxed text-slate-700">
-                  <div className="mb-1 flex items-center gap-1.5 font-bold text-[#0066FF]">
+                <div className="rounded-xl border border-blue-100/80 bg-[#EBF3FF]/45 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-slate-200">
+                  <div className="mb-1 flex items-center gap-1.5 font-bold text-[#0066FF] dark:text-sky-400">
                     <span>刘看山 · 官方伴读伙伴</span>
                     {agnesModel && (
-                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#0066FF]">
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#0066FF] dark:bg-slate-800 dark:text-sky-300">
                         {agnesModel}
                       </span>
                     )}
@@ -776,7 +776,7 @@ export default function KanshanPod({
                     >
                       {!isUser && (
                         <div className="mb-1 flex items-center gap-1.5 text-[10px] text-slate-400">
-                          <span className="font-semibold text-slate-600">刘看山</span>
+                          <span className="font-semibold text-slate-600 dark:text-slate-300">刘看山</span>
                           <span
                             className="rounded-full px-1.5 py-0.2 text-[9px] font-semibold text-white"
                             style={{ backgroundColor: stateSpec.accentColor }}
@@ -789,7 +789,7 @@ export default function KanshanPod({
                         className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
                           isUser
                             ? 'rounded-tr-sm bg-[#0066FF] text-white'
-                            : 'rounded-tl-sm border border-slate-200/80 bg-slate-50 text-slate-800'
+                            : 'rounded-tl-sm border border-slate-200/80 bg-slate-50 text-slate-800 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-100'
                         }`}
                       >
                         {msg.content}
@@ -801,7 +801,7 @@ export default function KanshanPod({
 
               {isChatting && (
                 <div className="flex items-start">
-                  <div className="rounded-2xl rounded-tl-sm border border-blue-100 bg-[#EBF3FF]/50 px-3.5 py-2 text-xs text-[#0066FF]">
+                  <div className="rounded-2xl rounded-tl-sm border border-blue-100 bg-[#EBF3FF]/50 px-3.5 py-2 text-xs text-[#0066FF] dark:border-sky-800/50 dark:bg-sky-950/50 dark:text-sky-300">
                     看山正在翻小本本思考回复…
                   </div>
                 </div>
@@ -810,11 +810,11 @@ export default function KanshanPod({
             </div>
 
             {/* Quick Starter Chips + Chat Input */}
-            <div className="border-t border-slate-100 bg-slate-50/50 p-3">
+            <div className="border-t border-slate-100 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-950/50">
               {isSleepy && (
-                <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/80 px-3 py-2 text-[11px] text-violet-900">
+                <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/80 px-3 py-2 text-[11px] text-violet-900 dark:border-violet-700/60 dark:bg-violet-950/50 dark:text-violet-200">
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <Moon className="h-3.5 w-3.5 text-violet-600" />
+                    <Moon className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
                     看山正在小憩打盹，暂时无法接收消息
                   </span>
                   <button
@@ -834,7 +834,7 @@ export default function KanshanPod({
                     type="button"
                     disabled={isChatting || isSleepy}
                     onClick={() => void submitChatText(chip)}
-                    className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-[#0066FF]/40 hover:bg-[#EBF3FF]/50 hover:text-[#0066FF] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-[#0066FF]/40 hover:bg-[#EBF3FF]/50 hover:text-[#0066FF] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-500/50 dark:hover:bg-sky-950/50 dark:hover:text-sky-300"
                   >
                     {chip}
                   </button>
@@ -860,7 +860,7 @@ export default function KanshanPod({
                         ? '看山正在小憩打盹，先点击「唤醒看山」再聊天哦…'
                         : '和看山聊聊天，或问我「之前看过哪些文章」…（Enter 发送）'
                     }
-                    className="min-h-[44px] flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0066FF] focus:outline-none focus:ring-2 focus:ring-[#0066FF]/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                    className="min-h-[44px] flex-1 resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0066FF] focus:outline-none focus:ring-2 focus:ring-[#0066FF]/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-slate-900 dark:disabled:text-slate-500"
                   />
                   <button
                     type="submit"
@@ -873,12 +873,12 @@ export default function KanshanPod({
                 </div>
 
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className={chatError ? 'font-medium text-rose-600' : 'text-slate-400'}>
+                  <span className={chatError ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'}>
                     {chatError || 'Enter 发送 · Shift+Enter 换行'}
                   </span>
                   <span
                     className={
-                      chatCharCount > 400 ? 'font-semibold text-rose-600' : 'text-slate-400'
+                      chatCharCount > 400 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'
                     }
                   >
                     {chatCharCount} / 400
@@ -891,28 +891,28 @@ export default function KanshanPod({
           <div className="kanshan-scroll flex-1 space-y-4 overflow-y-auto p-5">
             {!activeParagraph ? (
               <div className="py-8 text-center">
-                <Sparkles className="mx-auto mb-2 h-8 w-8 text-[#0066FF]/40" />
-                <p className="text-sm font-medium text-slate-700">尚未选中段落</p>
-                <p className="mt-1 text-xs text-slate-400">
+                <Sparkles className="mx-auto mb-2 h-8 w-8 text-[#0066FF]/40 dark:text-sky-400/50" />
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">尚未选中段落</p>
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
                   点击左侧任意段落旁的「共鸣 / 疑惑 / 杠一下」，即可打捞跨时空知友批注与站内高赞观点。
                 </p>
               </div>
             ) : (
               <>
                 {/* Active Paragraph AI Summary */}
-                <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-800/60">
                   <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-400">
                     <span className="inline-flex items-center gap-1.5">
                       <span>第 {activeParagraph.seq_index + 1} 段 · AI 凝练总结</span>
                       {paragraphSummarySource === 'agnes' && (
-                        <span className="rounded-full bg-[#EBF3FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#0066FF]">
+                        <span className="rounded-full bg-[#EBF3FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#0066FF] dark:bg-[#0066FF]/20 dark:text-sky-300">
                           Agnes 3.0 Flash
                         </span>
                       )}
                     </span>
                     <span>{visibleCapsules.length} 只时间胶囊</span>
                   </div>
-                  <p className="text-xs leading-relaxed text-slate-700">
+                  <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
                     {paragraphSummary || '正在为你凝练本段核心观点…'}
                   </p>
                 </div>
@@ -920,17 +920,17 @@ export default function KanshanPod({
                 {/* Upper Drawer: Time Capsules */}
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       打开知友的时间胶囊
                     </h3>
                     {isQuerying && (
-                      <span className="text-[11px] font-medium text-[#0066FF]">打捞中…</span>
+                      <span className="text-[11px] font-medium text-[#0066FF] dark:text-sky-400">打捞中…</span>
                     )}
                   </div>
 
                   <div className="space-y-2.5">
                     {visibleCapsules.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+                      <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400 dark:border-slate-700 dark:text-slate-500">
                         这一段还没有时间胶囊，成为第一位封存思考的人吧！
                       </p>
                     ) : (
@@ -940,12 +940,12 @@ export default function KanshanPod({
                         return (
                           <div
                             key={cap.id}
-                            className="animate-fade-slide-up rounded-xl border border-slate-200/70 bg-slate-50/50 p-3 transition hover:border-slate-300 hover:bg-white"
+                            className="animate-fade-slide-up rounded-xl border border-slate-200/70 bg-slate-50/50 p-3 transition hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700 dark:hover:bg-slate-800"
                           >
                             <div className="mb-1.5 flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
                                 {cap.is_verified_zhihu === 1 && (
-                                  <BadgeCheck className="h-3.5 w-3.5 text-[#0066FF]" />
+                                  <BadgeCheck className="h-3.5 w-3.5 text-[#0066FF] dark:text-sky-400" />
                                 )}
                                 {cap.reader_alias}
                               </span>
@@ -956,8 +956,8 @@ export default function KanshanPod({
                                 {meta.label}
                               </span>
                             </div>
-                            <p className="text-xs leading-relaxed text-slate-700">{cap.content}</p>
-                            <div className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-400">
+                            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">{cap.content}</p>
+                            <div className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
                               <Clock className="h-2.5 w-2.5" />
                               <span>{cap.created_at}</span>
                             </div>
@@ -970,10 +970,10 @@ export default function KanshanPod({
                   {/* Capsule Composer (<= 140 chars + sensitive filter) */}
                   <form
                     onSubmit={handleSubmitCapsule}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/60"
                   >
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-700">留下我的时间胶囊</span>
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">留下我的时间胶囊</span>
                       <div className="flex items-center gap-1">
                         {(['resonance', 'confused', 'debate'] as SignalType[]).map((st) => {
                           const meta = SIGNAL_META[st];
@@ -1002,17 +1002,17 @@ export default function KanshanPod({
                       rows={2}
                       maxLength={160}
                       placeholder="写下读到这一段的真实想法（≤ 140 字），封存给下一位路过的知友…"
-                      className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0066FF] focus:outline-none focus:ring-2 focus:ring-[#0066FF]/10"
+                      className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0066FF] focus:outline-none focus:ring-2 focus:ring-[#0066FF]/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
 
                     {submitError && (
-                      <p className="mt-1.5 text-[11px] font-medium text-rose-600">{submitError}</p>
+                      <p className="mt-1.5 text-[11px] font-medium text-rose-600 dark:text-rose-400">{submitError}</p>
                     )}
 
                     <div className="mt-2 flex items-center justify-between">
                       <span
                         className={`text-[11px] ${
-                          charCount > 140 ? 'font-semibold text-rose-600' : 'text-slate-400'
+                          charCount > 140 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'
                         }`}
                       >
                         {charCount} / 140 字
@@ -1030,18 +1030,18 @@ export default function KanshanPod({
                 </section>
 
                 {/* Lower Drawer: 站内高赞观点 */}
-                <section className="space-y-2.5 border-t border-slate-100 pt-4">
+                <section className="space-y-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                      <MessageSquareQuote className="h-3.5 w-3.5 text-[#0066FF]" />
+                    <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <MessageSquareQuote className="h-3.5 w-3.5 text-[#0066FF] dark:text-sky-400" />
                       站内高赞观点
                     </h3>
                     {viewpoint && (
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           viewpoint.mode === 'offline_demo'
-                            ? 'bg-amber-50 text-amber-800'
-                            : 'bg-emerald-50 text-emerald-700'
+                            ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
                         }`}
                       >
                         {tierLabel(viewpoint)} · {viewpoint.latency_ms}ms
@@ -1053,11 +1053,11 @@ export default function KanshanPod({
                     <div
                       className={`flex items-start gap-2 rounded-xl border p-2.5 text-[11px] leading-relaxed ${
                         viewpoint.api_error || viewpoint.quota_warning
-                          ? 'border-amber-200 bg-amber-50/80 text-amber-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                          ? 'border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300'
                       }`}
                     >
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                       <span>
                         {viewpoint.api_error || viewpoint.quota_warning || viewpoint.api_notice}
                       </span>
@@ -1066,48 +1066,48 @@ export default function KanshanPod({
 
                   {viewpoint && (
                     <div className="grid grid-cols-1 gap-2.5">
-                      <div className="rounded-xl border border-blue-200/70 bg-[#EBF3FF]/45 p-3">
-                        <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#0066FF]">
+                      <div className="rounded-xl border border-blue-200/70 bg-[#EBF3FF]/45 p-3 dark:border-sky-800/50 dark:bg-sky-950/35">
+                        <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#0066FF] dark:text-sky-400">
                           <span>知乎高赞观点 #1</span>
                           {articleSourceUrl && (
                             <a
                               href={articleSourceUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 font-normal text-slate-400 hover:text-[#0066FF]"
+                              className="inline-flex items-center gap-0.5 font-normal text-slate-400 hover:text-[#0066FF] dark:hover:text-sky-400"
                             >
                               原帖出处
                               <ExternalLink className="h-2.5 w-2.5" />
                             </a>
                           )}
                         </div>
-                        <p className="text-xs leading-relaxed text-slate-700">
+                        <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
                           “{viewpoint.support_quote}”
                         </p>
-                        <div className="mt-1.5 text-right text-[11px] font-medium text-slate-600">
+                        <div className="mt-1.5 text-right text-[11px] font-medium text-slate-600 dark:text-slate-400">
                           —— {viewpoint.support_author}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
-                        <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-700">
+                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/80 dark:bg-slate-800/60">
+                        <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
                           <span>知乎高赞观点 #2</span>
                           {articleSourceUrl && (
                             <a
                               href={articleSourceUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 font-normal text-slate-400 hover:text-[#0066FF]"
+                              className="inline-flex items-center gap-0.5 font-normal text-slate-400 hover:text-[#0066FF] dark:hover:text-sky-400"
                             >
                               原帖出处
                               <ExternalLink className="h-2.5 w-2.5" />
                             </a>
                           )}
                         </div>
-                        <p className="text-xs leading-relaxed text-slate-700">
+                        <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
                           “{viewpoint.counter_quote}”
                         </p>
-                        <div className="mt-1.5 text-right text-[11px] font-medium text-slate-600">
+                        <div className="mt-1.5 text-right text-[11px] font-medium text-slate-600 dark:text-slate-400">
                           —— {viewpoint.counter_author}
                         </div>
                       </div>
@@ -1116,7 +1116,7 @@ export default function KanshanPod({
 
                   {/* Manual Tier 3 Zhihu Zhida Trigger */}
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
                       今日直答额度：{viewpoint?.zhida_used_today ?? 0} /{' '}
                       {viewpoint?.zhida_daily_limit ?? 80}
                       {demoMode ? '（离线演示）' : ''}
@@ -1125,7 +1125,7 @@ export default function KanshanPod({
                       type="button"
                       onClick={onDeepZhida}
                       disabled={isQuerying}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#0066FF]/30 bg-[#EBF3FF]/60 px-2.5 py-1.5 text-[11px] font-semibold text-[#0066FF] transition hover:bg-[#0066FF] hover:text-white disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#0066FF]/30 bg-[#EBF3FF]/60 px-2.5 py-1.5 text-[11px] font-semibold text-[#0066FF] transition hover:bg-[#0066FF] hover:text-white disabled:opacity-50 dark:border-sky-500/40 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-[#0066FF] dark:hover:text-white"
                     >
                       <Zap className="h-3 w-3" />
                       深度全网思辨提炼

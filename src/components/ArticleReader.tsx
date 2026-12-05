@@ -26,38 +26,38 @@ export function ArticleHeader({
   onToggleFollowAuthor,
 }: ArticleHeaderProps) {
   return (
-    <header className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+    <header className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
             article.is_prewarmed
-              ? 'bg-[#EBF3FF] text-[#0066FF]'
-              : 'bg-emerald-50 text-emerald-700'
+              ? 'bg-[#EBF3FF] text-[#0066FF] dark:bg-[#0066FF]/20 dark:text-sky-300'
+              : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
           }`}
         >
           <Sparkles className="h-3 w-3" />
           {article.is_prewarmed ? '预热精选长文' : '自定义长文'}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-          <Users className="h-3 w-3 text-[#0066FF]" />
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <Users className="h-3 w-3 text-[#0066FF] dark:text-sky-400" />
           {article.active_readers_count.toLocaleString()} 位知友已留下一束同频信号
         </span>
       </div>
 
-      <h1 className="text-2xl font-bold leading-snug tracking-tight text-slate-900 sm:text-[26px]">
+      <h1 className="text-2xl font-bold leading-snug tracking-tight text-slate-900 dark:text-slate-50 sm:text-[26px]">
         {article.title}
       </h1>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 sm:gap-4">
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800 sm:gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0066FF] to-sky-400 text-sm font-bold text-white shadow-sm">
             {article.author_name.slice(0, 1)}
           </div>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-slate-800">
+            <div className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
               {article.author_name}
             </div>
-            <div className="truncate text-xs text-slate-500">
+            <div className="truncate text-xs text-slate-500 dark:text-slate-400">
               {article.author_badge || '知乎答主'}
             </div>
           </div>
@@ -70,7 +70,7 @@ export function ArticleHeader({
             title={isFollowingAuthor ? '已关注，点击取消关注' : '关注作者'}
             className={
               isFollowingAuthor
-                ? 'flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-200/80 active:scale-95'
+                ? 'flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-200/80 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700'
                 : 'flex w-full items-center justify-center gap-1 rounded-lg border border-[#0066FF] bg-[#0066FF] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#005CE6] active:scale-95'
             }
           >
@@ -117,7 +117,7 @@ const SIGNAL_BUTTONS: Array<{
     Icon: Flame,
     activeClass: 'border-rose-500 bg-rose-500 text-white shadow-xs',
     idleClass:
-      'border-slate-200/90 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600',
+      'border-slate-200/90 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-rose-400/60 dark:hover:bg-rose-950/50 dark:hover:text-rose-300',
     countKey: 'resonance_count',
   },
   {
@@ -126,7 +126,7 @@ const SIGNAL_BUTTONS: Array<{
     Icon: HelpCircle,
     activeClass: 'border-amber-500 bg-amber-500 text-white shadow-xs',
     idleClass:
-      'border-slate-200/90 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700',
+      'border-slate-200/90 bg-white text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-amber-400/60 dark:hover:bg-amber-950/50 dark:hover:text-amber-300',
     countKey: 'confused_count',
   },
   {
@@ -135,7 +135,7 @@ const SIGNAL_BUTTONS: Array<{
     Icon: MessageSquareWarning,
     activeClass: 'border-indigo-500 bg-indigo-500 text-white shadow-xs',
     idleClass:
-      'border-slate-200/90 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700',
+      'border-slate-200/90 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-indigo-400/60 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300',
     countKey: 'debate_count',
   },
 ];
@@ -152,9 +152,9 @@ export default function ArticleReader({
 }: ArticleReaderProps) {
   if (!article) {
     return (
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-sm">
-        <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-300" />
-        <p className="text-base font-medium text-slate-600">正在加载知乎精选长文…</p>
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-300 dark:text-slate-600" />
+        <p className="text-base font-medium text-slate-600 dark:text-slate-300">正在加载知乎精选长文…</p>
       </div>
     );
   }
@@ -165,9 +165,9 @@ export default function ArticleReader({
   return (
     <article className="space-y-6">
       {/* Continuous Paragraph Stream with Left Signal Rail */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-5 shadow-sm sm:px-5 sm:py-7">
-        <div className="mb-5 flex items-center justify-end border-b border-slate-100 pb-3">
-          <span className="hidden shrink-0 text-xs text-slate-400 sm:inline">
+      <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:px-5 sm:py-7">
+        <div className="mb-5 flex items-center justify-end border-b border-slate-100 pb-3 dark:border-slate-800">
+          <span className="hidden shrink-0 text-xs text-slate-400 dark:text-slate-500 sm:inline">
             共 {paragraphs.length} 段
           </span>
         </div>
@@ -184,10 +184,10 @@ export default function ArticleReader({
                 onClick={() => onSelectParagraph(paragraph)}
                 className={`group flex cursor-pointer items-stretch gap-4 rounded-xl border px-3 py-4 transition-all duration-150 sm:gap-5 sm:px-4 ${
                   isActive
-                    ? 'border-[#0066FF]/40 bg-[#EBF3FF]/35 shadow-2xs'
+                    ? 'border-[#0066FF]/40 bg-[#EBF3FF]/35 shadow-2xs dark:border-sky-500/50 dark:bg-[#0066FF]/15'
                     : isLit
-                      ? 'border-blue-100 bg-blue-50/20 hover:border-[#0066FF]/30'
-                      : 'border-transparent hover:border-slate-200/70 hover:bg-slate-50/60'
+                      ? 'border-blue-100 bg-blue-50/20 hover:border-[#0066FF]/30 dark:border-sky-900/70 dark:bg-sky-950/30 dark:hover:border-sky-500/40'
+                      : 'border-transparent hover:border-slate-200/70 hover:bg-slate-50/60 dark:hover:border-slate-700/80 dark:hover:bg-slate-800/50'
                 }`}
               >
                 {/* Left Vertical Signal Lamp Rail */}
@@ -225,18 +225,18 @@ export default function ArticleReader({
                 </div>
 
                 {/* Right Continuous Paragraph Body */}
-                <div className="min-w-0 flex-1 border-l border-slate-100/90 pl-4 sm:pl-5">
+                <div className="min-w-0 flex-1 border-l border-slate-100/90 pl-4 dark:border-slate-800 sm:pl-5">
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                       第 {idx + 1} 段
                     </span>
                     {isLit && (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                         已点亮
                       </span>
                     )}
                   </div>
-                  <div className="space-y-2.5 text-[16px] leading-[1.85] text-slate-800">
+                  <div className="space-y-2.5 text-[16px] leading-[1.85] text-slate-800 dark:text-slate-200">
                     {paragraph.content.split('\n').map((line, lineIdx) => (
                       <p key={lineIdx}>{line}</p>
                     ))}
@@ -248,7 +248,7 @@ export default function ArticleReader({
         </div>
 
         {/* Bottom Original Zhihu Link Bar */}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {article.source_url ? (
             <>
               <span>本文精读内容来自知乎原帖</span>
@@ -256,7 +256,7 @@ export default function ArticleReader({
                 href={article.source_url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-medium text-[#0066FF] transition hover:underline"
+                className="inline-flex items-center gap-1.5 font-medium text-[#0066FF] transition hover:underline dark:text-sky-400"
               >
                 前往查看知乎原文：{article.source_url}
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -274,8 +274,8 @@ export default function ArticleReader({
       <footer
         className={`rounded-2xl border p-6 transition-all ${
           shareUnlocked
-            ? 'border-[#0066FF]/30 bg-gradient-to-r from-[#EBF3FF] via-white to-sky-50 shadow-sm'
-            : 'border-slate-200/80 bg-white shadow-sm'
+            ? 'border-[#0066FF]/30 bg-gradient-to-r from-[#EBF3FF] via-white to-sky-50 shadow-sm dark:border-sky-500/40 dark:from-[#0066FF]/20 dark:via-slate-900 dark:to-sky-950/60'
+            : 'border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900'
         }`}
       >
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -285,11 +285,11 @@ export default function ArticleReader({
                 <Sparkles className="h-3 w-3" />
                 {shareUnlocked ? '同频共振彩蛋已解锁！' : '同频阅读进度'}
               </span>
-              <span className="text-xs font-medium text-slate-500">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 已点亮 {litCount} / 3 个段落
               </span>
             </div>
-            <h3 className="mt-2 text-base font-bold text-slate-900">
+            <h3 className="mt-2 text-base font-bold text-slate-900 dark:text-slate-100">
               {shareUnlocked
                 ? '你已与这篇长文产生深度同频，生成专属《知乎同频共振卡》吧！'
                 : '点亮任意 3 个段落即可解锁共振彩蛋，也可以随时预览并导出分享卡'}

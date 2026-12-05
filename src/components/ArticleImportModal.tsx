@@ -98,17 +98,17 @@ export default function ArticleImportModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs dark:bg-slate-950/70">
+      <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-[#0066FF]" />
-            <h2 className="text-lg font-bold text-slate-900">导入新长文共读</h2>
+            <FileText className="h-5 w-5 text-[#0066FF] dark:text-sky-400" />
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">导入新长文共读</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
           </button>
@@ -117,8 +117,8 @@ export default function ArticleImportModal({
         <div
           className={`mb-4 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
             authMode === 'zhihu'
-              ? 'border-blue-200 bg-[#EBF3FF]/70 text-slate-700'
-              : 'border-amber-200 bg-amber-50/80 text-amber-900'
+              ? 'border-blue-200 bg-[#EBF3FF]/70 text-slate-700 dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-slate-200'
+              : 'border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200'
           }`}
         >
           {authMode === 'zhihu' &&
@@ -132,7 +132,7 @@ export default function ArticleImportModal({
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                 知乎文章 / 回答链接（选填）
               </label>
               <input
@@ -140,14 +140,14 @@ export default function ArticleImportModal({
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://www.zhihu.com/question/..."
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
-              <p className="mt-1 text-[11px] leading-snug text-slate-400">
+              <p className="mt-1 text-[11px] leading-snug text-slate-400 dark:text-slate-500">
                 填入知乎站内链接将自动提取站内评论并开启「同频胶囊 & 观点」；留空或导入站外文章则专注伴读，不显示该板块。
               </p>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
                 答主名称（选填）
               </label>
               <input
@@ -155,13 +155,13 @@ export default function ArticleImportModal({
                 value={authorName}
                 onChange={(e) => setAuthorName(e.target.value)}
                 placeholder="例如：知乎盐选作者"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
               文章标题（选填，留空将自动截取首段）
             </label>
             <input
@@ -169,19 +169,19 @@ export default function ArticleImportModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="输入文章标题"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#0066FF] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 文章正文（按空行自动分段）
               </label>
               <button
                 type="button"
                 onClick={fillSample}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#0066FF] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#0066FF] hover:underline dark:text-sky-400"
               >
                 <Sparkles className="h-3 w-3" />
                 一键填入示范长文
@@ -192,12 +192,12 @@ export default function ArticleImportModal({
               onChange={(e) => setRawContent(e.target.value)}
               rows={7}
               placeholder="在此粘贴任意长文正文，每段之间用空行分隔…"
-              className="w-full rounded-lg border border-slate-200 p-3 text-xs leading-relaxed focus:border-[#0066FF] focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 p-3 text-xs leading-relaxed focus:border-[#0066FF] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-300">
               {error}
             </div>
           )}
@@ -206,7 +206,7 @@ export default function ArticleImportModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               取消
             </button>
