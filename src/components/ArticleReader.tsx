@@ -14,14 +14,90 @@ import {
 } from 'lucide-react';
 import type { ArticleRecord, ParagraphRecord, SignalType } from '@/lib/db';
 
+interface ArticleHeaderProps {
+  article: ArticleRecord;
+  isFollowingAuthor: boolean;
+  onToggleFollowAuthor: () => void;
+}
+
+export function ArticleHeader({
+  article,
+  isFollowingAuthor,
+  onToggleFollowAuthor,
+}: ArticleHeaderProps) {
+  return (
+    <header className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+            article.is_prewarmed
+              ? 'bg-[#EBF3FF] text-[#0066FF]'
+              : 'bg-emerald-50 text-emerald-700'
+          }`}
+        >
+          <Sparkles className="h-3 w-3" />
+          {article.is_prewarmed ? '预热精选长文' : '自定义长文'}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+          <Users className="h-3 w-3 text-[#0066FF]" />
+          {article.active_readers_count.toLocaleString()} 位知友已留下一束同频信号
+        </span>
+      </div>
+
+      <h1 className="text-2xl font-bold leading-snug tracking-tight text-slate-900 sm:text-[26px]">
+        {article.title}
+      </h1>
+
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0066FF] to-sky-400 text-sm font-bold text-white shadow-sm">
+            {article.author_name.slice(0, 1)}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-slate-800">
+              {article.author_name}
+            </div>
+            <div className="truncate text-xs text-slate-500">
+              {article.author_badge || '知乎答主'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex w-[86px] shrink-0 items-center sm:w-[96px]">
+          <button
+            type="button"
+            onClick={onToggleFollowAuthor}
+            title={isFollowingAuthor ? '已关注，点击取消关注' : '关注作者'}
+            className={
+              isFollowingAuthor
+                ? 'flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-200/80 active:scale-95'
+                : 'flex w-full items-center justify-center gap-1 rounded-lg border border-[#0066FF] bg-[#0066FF] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#005CE6] active:scale-95'
+            }
+          >
+            {isFollowingAuthor ? (
+              <>
+                <Check className="h-3.5 w-3.5 shrink-0" />
+                <span>已关注</span>
+              </>
+            ) : (
+              <>
+                <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                <span>关注</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 interface ArticleReaderProps {
   article: ArticleRecord | null;
   paragraphs: ParagraphRecord[];
   activeParagraphId: string | null;
   litParagraphIds: string[];
   userSignals: Record<string, SignalType[]>;
-  isFollowingAuthor: boolean;
-  onToggleFollowAuthor: () => void;
   onSelectParagraph: (paragraph: ParagraphRecord) => void;
   onToggleSignal: (paragraph: ParagraphRecord, signalType: SignalType) => void;
   onOpenShareModal: () => void;
@@ -70,8 +146,6 @@ export default function ArticleReader({
   activeParagraphId,
   litParagraphIds,
   userSignals,
-  isFollowingAuthor,
-  onToggleFollowAuthor,
   onSelectParagraph,
   onToggleSignal,
   onOpenShareModal,
@@ -90,71 +164,6 @@ export default function ArticleReader({
 
   return (
     <article className="space-y-6">
-      {/* Editorial Article Header */}
-      <header className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              article.is_prewarmed
-                ? 'bg-[#EBF3FF] text-[#0066FF]'
-                : 'bg-emerald-50 text-emerald-700'
-            }`}
-          >
-            <Sparkles className="h-3 w-3" />
-            {article.is_prewarmed ? '预热精选长文' : '自定义长文'}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-            <Users className="h-3 w-3 text-[#0066FF]" />
-            {article.active_readers_count.toLocaleString()} 位知友已留下一束同频信号
-          </span>
-        </div>
-
-        <h1 className="text-2xl font-bold leading-snug tracking-tight text-slate-900 sm:text-[26px]">
-          {article.title}
-        </h1>
-
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 sm:gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0066FF] to-sky-400 text-sm font-bold text-white shadow-sm">
-              {article.author_name.slice(0, 1)}
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-slate-800">
-                {article.author_name}
-              </div>
-              <div className="truncate text-xs text-slate-500">
-                {article.author_badge || '知乎答主'}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex w-[86px] shrink-0 items-center sm:w-[96px]">
-            <button
-              type="button"
-              onClick={onToggleFollowAuthor}
-              title={isFollowingAuthor ? '已关注，点击取消关注' : '关注作者'}
-              className={
-                isFollowingAuthor
-                  ? 'flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-200/80 active:scale-95'
-                  : 'flex w-full items-center justify-center gap-1 rounded-lg border border-[#0066FF] bg-[#0066FF] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#005CE6] active:scale-95'
-              }
-            >
-              {isFollowingAuthor ? (
-                <>
-                  <Check className="h-3.5 w-3.5 shrink-0" />
-                  <span>已关注</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus className="h-3.5 w-3.5 shrink-0" />
-                  <span>关注</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </header>
-
       {/* Continuous Paragraph Stream with Left Signal Rail */}
       <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-5 shadow-sm sm:px-5 sm:py-7">
         <div className="mb-5 flex items-center justify-end border-b border-slate-100 pb-3">

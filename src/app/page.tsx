@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import ArticleImportModal from '@/components/ArticleImportModal';
-import ArticleReader from '@/components/ArticleReader';
+import ArticleReader, { ArticleHeader } from '@/components/ArticleReader';
 import KanshanPod from '@/components/KanshanPod';
 import ResonanceShareModal from '@/components/ResonanceShareModal';
 import ZhihuAuthPromptModal from '@/components/ZhihuAuthPromptModal';
@@ -1013,6 +1013,16 @@ export default function HomePage() {
 
       {/* Main Dual-Column Workspace */}
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+        {currentArticle && (
+          <div className="lg:col-span-12">
+            <ArticleHeader
+              article={currentArticle}
+              isFollowingAuthor={isFollowingAuthor}
+              onToggleFollowAuthor={handleToggleFollowAuthor}
+            />
+          </div>
+        )}
+
         <div className="lg:col-span-7 xl:col-span-8">
           <ArticleReader
             article={currentArticle}
@@ -1020,8 +1030,6 @@ export default function HomePage() {
             activeParagraphId={activeParagraph?.id ?? null}
             litParagraphIds={litParagraphIds}
             userSignals={userSignals}
-            isFollowingAuthor={isFollowingAuthor}
-            onToggleFollowAuthor={handleToggleFollowAuthor}
             onSelectParagraph={handleSelectParagraph}
             onToggleSignal={handleToggleSignal}
             onOpenShareModal={() => setIsShareOpen(true)}
