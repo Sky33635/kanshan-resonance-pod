@@ -29,6 +29,7 @@ import type {
 import {
   FSM_TIMINGS,
   KANSHAN_ASSETS,
+  KANSHAN_PRELOAD_ASSETS,
   KANSHAN_REST_FRAME_PATH,
   KANSHAN_SLEEPY_ASSETS,
   VALID_KANSHAN_STATES,
@@ -123,6 +124,18 @@ function tierLabel(viewpoint: ResolvedViewpointResponse): string {
   }
 }
 
+interface StageLayer {
+  key: string;
+  rawSrc: string;
+  resolvedSrc: string;
+  alt: string;
+  ephemeralBlobUrl: boolean;
+  isSleepySplit: boolean;
+  isRestFrame: boolean;
+  isFallbackSvg: boolean;
+  stateAtCapture: KanshanState;
+}
+
 export default function KanshanPod({
   kanshanState,
   bubbleText,
@@ -169,6 +182,25 @@ export default function KanshanPod({
   const sleepyEnterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyWakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const justWokeRef = useRef(false);
+  const blobCacheRef = useRef<Map<string, Blob>>(new Map());
+  const staticBlobUrlRef = useRef<Map<string, string>>(new Map());
+  const [displayedLayer, setDisplayedLayer] = useState<StageLayer>(() => ({
+    key: 'initial-rest',
+    rawSrc: KANSHAN_REST_FRAME_PATH,
+    resolvedSrc: KANSHAN_REST_FRAME_PATH,
+    alt: '刘看山 - 初始待机帧',
+    ephemeralBlobUrl: false,
+    isSleepySplit: false,
+    isRestFrame: true,
+    isFallbackSvg: false,
+    stateAtCapture: kanshanState,
+  }));
+  const [pendingLayer, setPendingLayer] = useState<StageLayer | null>(null);
+  const displayedLayerRef = useRef<StageLayer>(displayedLayer);
+  displayedLayerRef.current = displayedLayer;
+  const pendingLayerRef = useRef<StageLayer | null>(pendingLayer);
+  pendingLayerRef.current = pendingLayer;
+  const latestPendingKeyRef = useRef<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const isSleepy = kanshanState === 'SLEEPY';
@@ -187,6 +219,44 @@ export default function KanshanPod({
       setChatError(null);
     }
   }, [kanshanState]);
+
+  // Upfront in-memory Blob preloader for all Kanshan GIFs and static rest/hold frames
+  useEffect(() => {
+    let cancelled = false;
+    const blobCache = blobCacheRef.current;
+    const staticUrls = staticBlobUrlRef.current;
+
+    void Promise.allSettled(
+      KANSHAN_PRELOAD_ASSETS.map(async (url) => {
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res.ok || cancelled) return;
+        const blob = await res.blob();
+        if (cancelled) return;
+        blobCache.set(url, blob);
+        if (url.endsWith('.png') && !staticUrls.has(url)) {
+          const objUrl = URL.createObjectURL(blob);
+          staticUrls.set(url, objUrl);
+          const prewarm = new window.Image();
+          prewarm.src = objUrl;
+        }
+      })
+    );
+
+    return () => {
+      cancelled = true;
+      staticUrls.forEach((objUrl) => {
+        URL.revokeObjectURL(objUrl);
+      });
+      staticUrls.clear();
+      blobCache.clear();
+      if (displayedLayerRef.current.ephemeralBlobUrl) {
+        URL.revokeObjectURL(displayedLayerRef.current.resolvedSrc);
+      }
+      if (pendingLayerRef.current?.ephemeralBlobUrl) {
+        URL.revokeObjectURL(pendingLayerRef.current.resolvedSrc);
+      }
+    };
+  }, []);
 
   // Clear dedicated two-phase sleepy timers on unmount only.
   useEffect(() => {
@@ -408,6 +478,113 @@ export default function KanshanPod({
     stageAlt = '刘看山 - 初始待机帧';
   }
 
+  // Stage double-buffering: keep previous visible frame painted until the next GIF/PNG
+  // has been resolved from Blob memory cache and decoded offscreen.
+  useEffect(() => {
+    if (
+      displayedLayerRef.current.rawSrc === stageSrc &&
+      displayedLayerRef.current.key === stageKey
+    ) {
+      if (pendingLayerRef.current) {
+        if (pendingLayerRef.current.ephemeralBlobUrl) {
+          URL.revokeObjectURL(pendingLayerRef.current.resolvedSrc);
+        }
+        latestPendingKeyRef.current = null;
+        setPendingLayer(null);
+      }
+      return;
+    }
+
+    if (
+      pendingLayerRef.current?.rawSrc === stageSrc &&
+      pendingLayerRef.current?.key === stageKey
+    ) {
+      return;
+    }
+
+    let resolvedSrc = stageSrc;
+    let ephemeralBlobUrl = false;
+    const cachedStaticUrl = stageSrc.endsWith('.png')
+      ? staticBlobUrlRef.current.get(stageSrc)
+      : undefined;
+    const cachedGifBlob = stageSrc.endsWith('.gif')
+      ? blobCacheRef.current.get(stageSrc)
+      : undefined;
+
+    if (cachedStaticUrl) {
+      resolvedSrc = cachedStaticUrl;
+    } else if (cachedGifBlob) {
+      resolvedSrc = URL.createObjectURL(cachedGifBlob);
+      ephemeralBlobUrl = true;
+    }
+
+    if (pendingLayerRef.current?.ephemeralBlobUrl) {
+      URL.revokeObjectURL(pendingLayerRef.current.resolvedSrc);
+    }
+
+    const nextLayer: StageLayer = {
+      key: stageKey,
+      rawSrc: stageSrc,
+      resolvedSrc,
+      alt: stageAlt,
+      ephemeralBlobUrl,
+      isSleepySplit: useSleepySplitStage,
+      isRestFrame: showRestFrame,
+      isFallbackSvg: useFallbackSvg,
+      stateAtCapture: kanshanState,
+    };
+
+    latestPendingKeyRef.current = stageKey;
+    setPendingLayer(nextLayer);
+  }, [
+    stageSrc,
+    stageKey,
+    stageAlt,
+    useSleepySplitStage,
+    showRestFrame,
+    useFallbackSvg,
+    kanshanState,
+  ]);
+
+  function triggerLayerFallback(target: StageLayer) {
+    if (target.isSleepySplit) {
+      setSleepyAssetFailed(true);
+    } else if (target.isRestFrame) {
+      setRestFrameFailed(true);
+    } else if (!target.isFallbackSvg) {
+      setGifFailed((prev) => ({ ...prev, [target.stateAtCapture]: true }));
+    }
+  }
+
+  function commitPendingLayer(target: StageLayer) {
+    if (latestPendingKeyRef.current !== target.key) {
+      if (target.ephemeralBlobUrl) {
+        URL.revokeObjectURL(target.resolvedSrc);
+      }
+      return;
+    }
+    latestPendingKeyRef.current = null;
+    const prev = displayedLayerRef.current;
+    setDisplayedLayer(target);
+    setPendingLayer(null);
+    if (prev.ephemeralBlobUrl && prev.resolvedSrc !== target.resolvedSrc) {
+      window.requestAnimationFrame(() => {
+        URL.revokeObjectURL(prev.resolvedSrc);
+      });
+    }
+  }
+
+  function handlePendingLayerError(target: StageLayer) {
+    if (target.ephemeralBlobUrl) {
+      URL.revokeObjectURL(target.resolvedSrc);
+    }
+    if (latestPendingKeyRef.current === target.key) {
+      latestPendingKeyRef.current = null;
+      setPendingLayer(null);
+    }
+    triggerLayerFallback(target);
+  }
+
   return (
     <aside className="kanshan-scroll flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-0.5">
       {/* Top Full-Width KanShan Animated Stage + Speech Bubble + Memory Chip */}
@@ -434,7 +611,7 @@ export default function KanshanPod({
           </button>
         </div>
 
-        {/* Full-Width Square Stage Filling Right Sidebar */}
+        {/* Full-Width Square Stage Filling Right Sidebar (double-buffered for zero flicker) */}
         <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border-y border-slate-100 bg-white">
           <div
             className={`pointer-events-none absolute inset-4 rounded-full bg-gradient-to-b ${asset.glowClass} blur-xl`}
@@ -442,20 +619,34 @@ export default function KanshanPod({
           {/* Native <img> prevents Next.js image compression from stripping GIF frames */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            key={stageKey}
-            src={stageSrc}
-            alt={stageAlt}
-            onError={() => {
-              if (useSleepySplitStage) {
-                setSleepyAssetFailed(true);
-              } else if (showRestFrame) {
-                setRestFrameFailed(true);
-              } else if (!useFallbackSvg) {
-                setGifFailed((prev) => ({ ...prev, [kanshanState]: true }));
-              }
-            }}
+            key={displayedLayer.key}
+            src={displayedLayer.resolvedSrc}
+            alt={displayedLayer.alt}
+            decoding="sync"
+            onError={() => triggerLayerFallback(displayedLayer)}
             className="relative z-10 h-full w-full object-contain mix-blend-multiply select-none"
           />
+          {pendingLayer && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              key={pendingLayer.key}
+              src={pendingLayer.resolvedSrc}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                const finish = () => commitPendingLayer(pendingLayer);
+                if (typeof img.decode === 'function') {
+                  img.decode().then(finish, finish);
+                } else {
+                  finish();
+                }
+              }}
+              onError={() => handlePendingLayerError(pendingLayer)}
+              className="pointer-events-none absolute inset-0 z-0 h-full w-full object-contain opacity-0 select-none"
+            />
+          )}
         </div>
 
         <div className="space-y-2.5 p-4 pt-3">

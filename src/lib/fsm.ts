@@ -119,6 +119,19 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   },
 };
 
+export const KANSHAN_PRELOAD_ASSETS: readonly string[] = [
+  KANSHAN_REST_FRAME_PATH,
+  KANSHAN_SLEEPY_ASSETS.holdFramePath,
+  KANSHAN_ASSETS.GREETING.gifPath,
+  KANSHAN_ASSETS.IDLE.gifPath,
+  KANSHAN_SLEEPY_ASSETS.enterGifPath,
+  KANSHAN_SLEEPY_ASSETS.wakeGifPath,
+  KANSHAN_ASSETS.CONFUSED.gifPath,
+  KANSHAN_ASSETS.TYPING.gifPath,
+  KANSHAN_ASSETS.DRIBBLING.gifPath,
+  KANSHAN_ASSETS.SLEEPY.gifPath,
+];
+
 export function getGreetingBubble(activeReadersCount: number): string {
   return `嗨！我是刘看山～这篇文章已有 ${activeReadersCount} 位知友留下同频信号，随时和我聊聊或挑一段开始吧！`;
 }
