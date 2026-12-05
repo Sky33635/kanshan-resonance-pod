@@ -17,12 +17,12 @@ export const VALID_KANSHAN_STATES: KanshanState[] = [
   'DRIBBLING',
 ];
 
-export const KANSHAN_REST_FRAME_PATH = '/assets/kanshan/rest_frame.png';
+export const KANSHAN_REST_FRAME_PATH = '/assets/kanshan/rest_frame.png?v=2';
 
 export const KANSHAN_SLEEPY_ASSETS = {
-  enterGifPath: '/assets/kanshan/sleepy/enter.gif',
-  holdFramePath: '/assets/kanshan/sleepy/hold.png',
-  wakeGifPath: '/assets/kanshan/sleepy/wake.gif',
+  enterGifPath: '/assets/kanshan/sleepy/enter.gif?v=2',
+  holdFramePath: '/assets/kanshan/sleepy/hold.png?v=2',
+  wakeGifPath: '/assets/kanshan/sleepy/wake.gif?v=2',
 } as const;
 
 export interface KanshanAssetSpec {
@@ -60,7 +60,7 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   GREETING: {
     state: 'GREETING',
     gifFileName: 'greeting.gif',
-    gifPath: '/assets/kanshan/greeting.gif',
+    gifPath: '/assets/kanshan/greeting.gif?v=2',
     fallbackSvgPath: '/assets/kanshan/placeholders/greeting.svg',
     badgeText: '招手问候',
     accentColor: '#0066FF',
@@ -70,7 +70,7 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   IDLE: {
     state: 'IDLE',
     gifFileName: 'idle.gif',
-    gifPath: '/assets/kanshan/idle.gif',
+    gifPath: '/assets/kanshan/idle.gif?v=2',
     fallbackSvgPath: '/assets/kanshan/placeholders/idle.svg',
     badgeText: '陪伴阅读',
     accentColor: '#0284C7',
@@ -80,7 +80,7 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   SLEEPY: {
     state: 'SLEEPY',
     gifFileName: 'sleepy.gif',
-    gifPath: '/assets/kanshan/sleepy.gif',
+    gifPath: '/assets/kanshan/sleepy.gif?v=2',
     fallbackSvgPath: '/assets/kanshan/placeholders/sleepy.svg',
     badgeText: '小憩提醒',
     accentColor: '#7C3AED',
@@ -90,7 +90,7 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   CONFUSED: {
     state: 'CONFUSED',
     gifFileName: 'confused.gif',
-    gifPath: '/assets/kanshan/confused.gif',
+    gifPath: '/assets/kanshan/confused.gif?v=2',
     fallbackSvgPath: '/assets/kanshan/placeholders/confused.svg',
     badgeText: '挠头思索',
     accentColor: '#D97706',
@@ -100,7 +100,7 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   TYPING: {
     state: 'TYPING',
     gifFileName: 'typing.gif',
-    gifPath: '/assets/kanshan/typing.gif',
+    gifPath: '/assets/kanshan/typing.gif?v=2',
     fallbackSvgPath: '/assets/kanshan/placeholders/typing.svg',
     badgeText: '坐下专注',
     accentColor: '#059669',
@@ -110,7 +110,7 @@ export const KANSHAN_ASSETS: Record<KanshanState, KanshanAssetSpec> = {
   DRIBBLING: {
     state: 'DRIBBLING',
     gifFileName: 'dribbling.gif',
-    gifPath: '/assets/kanshan/dribbling.gif',
+    gifPath: '/assets/kanshan/dribbling.gif?v=2',
     fallbackSvgPath: '/assets/kanshan/placeholders/dribbling.svg',
     badgeText: '开心跃起',
     accentColor: '#E11D48',

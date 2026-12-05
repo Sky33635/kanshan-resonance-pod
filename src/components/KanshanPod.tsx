@@ -37,6 +37,10 @@ import {
 } from '@/lib/fsm';
 import type { ResolvedViewpointResponse } from '@/lib/zhihu';
 
+function stripAssetQuery(url: string): string {
+  return url.split('?')[0];
+}
+
 interface KanshanPodProps {
   kanshanState: KanshanState;
   bubbleText: string;
@@ -233,7 +237,7 @@ export default function KanshanPod({
         const blob = await res.blob();
         if (cancelled) return;
         blobCache.set(url, blob);
-        if (url.endsWith('.png') && !staticUrls.has(url)) {
+        if (stripAssetQuery(url).endsWith('.png') && !staticUrls.has(url)) {
           const objUrl = URL.createObjectURL(blob);
           staticUrls.set(url, objUrl);
           const prewarm = new window.Image();
@@ -504,10 +508,11 @@ export default function KanshanPod({
 
     let resolvedSrc = stageSrc;
     let ephemeralBlobUrl = false;
-    const cachedStaticUrl = stageSrc.endsWith('.png')
+    const cleanStagePath = stripAssetQuery(stageSrc);
+    const cachedStaticUrl = cleanStagePath.endsWith('.png')
       ? staticBlobUrlRef.current.get(stageSrc)
       : undefined;
-    const cachedGifBlob = stageSrc.endsWith('.gif')
+    const cachedGifBlob = cleanStagePath.endsWith('.gif')
       ? blobCacheRef.current.get(stageSrc)
       : undefined;
 
@@ -612,7 +617,7 @@ export default function KanshanPod({
         </div>
 
         {/* Full-Width Square Stage Filling Right Sidebar (double-buffered for zero flicker) */}
-        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border-y border-slate-100 bg-white dark:border-slate-800 dark:bg-[#EEF2F7]">
+        <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border-y border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900">
           <div
             className={`pointer-events-none absolute inset-4 rounded-full bg-gradient-to-b ${asset.glowClass} blur-xl`}
           />
@@ -624,7 +629,7 @@ export default function KanshanPod({
             alt={displayedLayer.alt}
             decoding="sync"
             onError={() => triggerLayerFallback(displayedLayer)}
-            className="relative z-10 h-full w-full object-contain mix-blend-multiply select-none"
+            className="relative z-10 h-full w-full object-contain select-none"
           />
           {pendingLayer && (
             /* eslint-disable-next-line @next/next/no-img-element */
