@@ -248,26 +248,28 @@ export default function ArticleReader({
         </div>
 
         {/* Bottom Original Zhihu Link Bar */}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          {article.source_url ? (
-            <>
-              <span>本文精读内容来自知乎原帖</span>
-              <a
-                href={article.source_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-medium text-[#0066FF] transition hover:underline dark:text-sky-400"
-              >
-                前往查看知乎原文：{article.source_url}
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              </a>
-            </>
-          ) : (
-            <span>
-              本文为看山同频舱精选深度专栏；通过右上角「解析新文章」导入真实知乎帖子后，原文链接将显示于此处。
-            </span>
-          )}
-        </div>
+        {Boolean(article.source_url || article.is_prewarmed) && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            {article.source_url ? (
+              <>
+                <span>本文精读内容来自知乎原帖</span>
+                <a
+                  href={article.source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 font-medium text-[#0066FF] transition hover:underline dark:text-sky-400"
+                >
+                  前往查看知乎原文：{article.source_url}
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+              </>
+            ) : (
+              <span>
+                本文为看山同频舱精选深度专栏；通过右上角「解析新文章」导入真实知乎帖子后，原文链接将显示于此处。
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* End-of-article Resonance Share Card CTA */}
