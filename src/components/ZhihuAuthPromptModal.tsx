@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertCircle, LogIn, ShieldCheck, X } from 'lucide-react';
+import { LogIn, ShieldCheck, UserCheck, X } from 'lucide-react';
 
 interface ZhihuAuthPromptModalProps {
   isOpen: boolean;
@@ -40,7 +40,9 @@ export default function ZhihuAuthPromptModal({
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EBF3FF] text-[#0066FF] dark:bg-[#0066FF]/20 dark:text-sky-400">
               <ShieldCheck className="h-4.5 w-4.5" />
             </div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">需要授权知乎账号</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              账号登录与体验授权
+            </h2>
           </div>
           <button
             type="button"
@@ -53,18 +55,24 @@ export default function ZhihuAuthPromptModal({
 
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {authorName
-            ? `关注答主「${authorName}」前，请先授权登录你的知乎账号。授权完成后将同步关注状态。`
-            : '授权知乎账号后，即可关注答主并在时间胶囊中展示知乎认证身份。'}
+            ? `关注答主「${authorName}」需要登录体验账号。登录后可完整使用答主关注、时间胶囊身份标识以及个人文章导入隔离功能。`
+            : '登录后可完整体验答主关注、时间胶囊身份标识、个人导入文章与阅读记忆隔离功能。'}
         </p>
 
-        {!oauthConfigured && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>
-              当前环境尚未配置知乎 OAuth 凭证（ZHIHU_OAUTH_APP_ID / ZHIHU_OAUTH_APP_KEY），暂无法跳转真实知乎授权页；你可先使用演示授权体验完整关注流程。
-            </span>
+        <div className="mt-4 rounded-xl border border-blue-100 bg-[#EBF3FF]/70 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-sky-800/50 dark:bg-sky-950/40 dark:text-slate-200">
+          <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#0066FF] dark:text-sky-300">
+            <UserCheck className="h-4 w-4 shrink-0" />
+            <span>内置沙箱测试账号（评审专用）</span>
           </div>
-        )}
+          <div className="space-y-1 text-slate-600 dark:text-slate-300">
+            <div>
+              账号标识：<code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-800 dark:bg-slate-800 dark:text-slate-200">kanshan_judge</code>（昵称：<span className="font-medium text-slate-800 dark:text-slate-100">看山体验官</span>）
+            </div>
+            <div>
+              隐私与隔离说明：独立沙箱测试账号，不含任何真实用户数据；导入文章、对话记录与阅读记忆仅限当前会话可见，退出登录或关闭浏览器后自动清理。
+            </div>
+          </div>
+        </div>
 
         {errorMessage && (
           <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-300">
@@ -72,17 +80,31 @@ export default function ZhihuAuthPromptModal({
           </div>
         )}
 
-        <div className="mt-6 flex items-center justify-end gap-2.5">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
             disabled={isAuthorizing}
             className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
-            暂不授权
+            暂不登录
           </button>
 
-          {oauthConfigured ? (
+          <button
+            type="button"
+            onClick={onDemoAuthorize}
+            disabled={isAuthorizing}
+            className={
+              oauthConfigured
+                ? 'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-400/50 dark:hover:text-sky-300'
+                : 'inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#005CE6] active:scale-95 disabled:opacity-50'
+            }
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            {isAuthorizing ? '登录中…' : '使用测试账号一键登录'}
+          </button>
+
+          {oauthConfigured && (
             <button
               type="button"
               onClick={onAuthorize}
@@ -90,17 +112,7 @@ export default function ZhihuAuthPromptModal({
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#005CE6] active:scale-95 disabled:opacity-50"
             >
               <LogIn className="h-3.5 w-3.5" />
-              前往知乎授权
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onDemoAuthorize}
-              disabled={isAuthorizing}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#005CE6] active:scale-95 disabled:opacity-50"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              {isAuthorizing ? '授权中…' : '演示授权并继续'}
+              前往知乎 OAuth 授权
             </button>
           )}
         </div>

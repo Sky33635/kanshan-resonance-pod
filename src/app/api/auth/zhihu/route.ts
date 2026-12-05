@@ -22,27 +22,17 @@ export async function GET(req: NextRequest) {
   }
 
   if (action === 'demo_login') {
-    if (oauthConfigured) {
-      return NextResponse.json(
-        {
-          error: '已配置知乎 OAuth 凭证，请使用官方知乎授权登录。',
-          oauthConfigured: true,
-        },
-        { status: 400 }
-      );
-    }
-
     const userPayload = {
       uid: 'demo',
-      name: '知乎体验用户',
-      badge: '演示模式已授权',
+      name: '看山体验官',
+      badge: '评审测试账号',
       isDemo: true,
     };
     const res = NextResponse.json({
       ok: true,
       authenticated: true,
       user: userPayload,
-      oauthConfigured: false,
+      oauthConfigured,
     });
     // Session cookie: cleared automatically when the user closes/exits the browser
     res.cookies.set(ZHIHU_AUTH_COOKIE_NAME, JSON.stringify(userPayload), {

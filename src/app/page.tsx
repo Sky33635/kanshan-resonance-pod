@@ -998,6 +998,13 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => void handleZhihuLoginClick()}
+              title={
+                authStatus?.authenticated
+                  ? authStatus.user?.isDemo
+                    ? '当前为评审测试账号，点击退出并清理本次临时数据'
+                    : '点击退出登录'
+                  : '支持评审测试账号一键登录与知乎 OAuth 授权'
+              }
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0066FF]/40 hover:text-[#0066FF] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-400/50 dark:hover:text-sky-300"
             >
               {authStatus?.authenticated ? (
@@ -1008,7 +1015,7 @@ export default function HomePage() {
               ) : (
                 <>
                   <LogIn className="h-3.5 w-3.5" />
-                  知乎授权
+                  账号登录
                 </>
               )}
             </button>

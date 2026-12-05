@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getZhihuSessionUser } from '@/lib/auth';
 import {
   createTimeCapsule,
   getCapsulesByParagraph,
@@ -9,11 +10,6 @@ import {
 import { validateCapsuleContent } from '@/lib/zhihu';
 
 const VALID_SIGNALS: SignalType[] = ['resonance', 'confused', 'debate'];
-
-interface ZhihuCookieUser {
-  name?: string;
-  badge?: string;
-}
 
 function buildDefaultAlias(): string {
   const num = Math.floor(100 + Math.random() * 900);
@@ -58,18 +54,16 @@ export async function POST(req: NextRequest) {
     let readerAlias = body.readerAlias?.trim() || '';
     let isVerifiedZhihu = false;
 
-    const authCookie = req.cookies.get('kanshan_zhihu_user')?.value;
-    if (authCookie) {
-      try {
-        const parsed = JSON.parse(authCookie) as ZhihuCookieUser;
-        if (parsed.badge || parsed.name) {
-          readerAlias = parsed.badge
-            ? `知乎 · ${parsed.badge}`
-            : `知乎用户 · ${parsed.name}`;
-          isVerifiedZhihu = true;
-        }
-      } catch {
-        // ignore invalid cookie
+    const sessionUser = getZhihuSessionUser(req);
+    if (sessionUser) {
+      if (sessionUser.isDemo) {
+        readerAlias = '看山体验官（测试）';
+        isVerifiedZhihu = true;
+      } else {
+        readerAlias = sessionUser.badge
+          ? `知乎 · ${sessionUser.badge}`
+          : `知乎用户 · ${sessionUser.name}`;
+        isVerifiedZhihu = true;
       }
     }
 

@@ -40,8 +40,11 @@ export function getZhihuSessionUser(req: NextRequest): ZhihuSessionUser | null {
 
     const isDemo =
       parsed.isDemo === true ||
+      parsed.uid === 'demo' ||
       parsed.badge === '演示模式已授权' ||
-      parsed.name === '知乎体验用户';
+      parsed.badge === '评审测试账号' ||
+      parsed.name === '知乎体验用户' ||
+      parsed.name === '看山体验官';
 
     const uid =
       parsed.uid !== undefined && String(parsed.uid).trim()
